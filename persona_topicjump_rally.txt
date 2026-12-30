@@ -130,7 +130,7 @@
 サクラ: 私の好きな食べ物は何だっけ
 ［投票］RuleActJudge=question(0.92) / PredicateJudge=copula(0.92) / SlotJudge=filled(0.80) / AnswerJudge=no-obligation(0.50) / RuleTopicJudge=私の好きな食べ物(0.70) / RepairJudge=ok(0.80)
 ［結合］act=question margin=null(単独投票) disagree=false ambiguous=false
-ピコ: 好きな食べ物は、まだ聞いてなかったなあ。教えてくれる？
+ピコ: 食べ物そのものはまだ聞いてないけど、サクラさんは辛口が好きって言ってたね。そういう味が好きなのかな？
 ［plan］partner-like-answer ［effects］[{"type":"judge-injected","act":"question","repair":false,"ambiguous":false},{"type":"obligation-added","expects":"free"}]
 ［状態］名前=サクラ 話題=猫 スタック=[天気→カレー→沖縄→猫] 義務=[{"expects":"free","question":"好きな食べ物は何？","options":null,"attempts":0}] facts={"モチ":"うちの白い猫のこと"} likes=["辛口"] commitments=0 ground=13 stats={"mood":63,"affection":30,"energy":75,"curiosity":78}
 

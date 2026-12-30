@@ -84,4 +84,22 @@ eq(I.detectMisalignment(sh, '彼は先生ではなく学生だ').length, 0,
    'correction marker excluded from M6');
 eq(I.detectMisalignment(sh, '新しい話をしよう').length, 0, 'no false signal');
 
+/* 実状態（speaker 形）でも反復が読める。長期ラリー検証で発見 */
+var c2 = F.createController();
+c2.greeting();
+c2.userTurn('タロウです');
+c2.userTurn('今日はいい天気だね');
+ok(I.detectMisalignment(c2.state(), '今日はいい天気だね')
+     .some(function (x) { return x.kind === 'partner-repeat'; }),
+   'M1 real speaker history');
+c2.userTurn('私の名前は何だっけ');
+ok(I.detectMisalignment(c2.state(), '私の名前は何だっけ')
+     .some(function (x) { return x.kind === 'question-repeat'; }),
+   'M2 real speaker history');
+/* 形容述語は矛盾にしない（ソラ長期ラリー誤検出） */
+var se = stateWith([], { commonGround: [
+  { text: '星空が好きです', superseded: false }] });
+eq(I.detectMisalignment(se, '星空は静かです').length, 0,
+   'evaluative predicate is not contradiction');
+
 console.log('inference.test.js: ' + n + ' assertions passed');

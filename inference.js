@@ -126,16 +126,17 @@
   }
 
   /* M1 相手反復 / M2 質問反復 / M3 自分反復 / M6 矛盾（素朴）。
-     state.history: [{by:'user'|'pico', text, turn}] 形を想定。
-     信号を返すだけ。表に出すかは骨格の予算が決める。 */
+     state.history は foundation 実形 {speaker:'user'|'pico', text}
+     （旧 by 形も受ける）。信号を返すだけ。表に出すかは骨格の予算。 */
   function detectMisalignment(state, text) {
     var out = [];
     var hist = (state && state.history) || [];
     var n = norm(text);
     if (!n) return out;
     var recent = hist.slice(-10);
+    function who(h) { return h.speaker || h.by; }
     var userSame = recent.filter(function (h) {
-      return h.by === 'user' && norm(h.text) === n;
+      return who(h) === 'user' && norm(h.text) === n;
     });
     var isQuestion = /[？?]|ですか|ますか|だっけ|かな$/.test(text);
     if (userSame.length && isQuestion) {
@@ -148,7 +149,7 @@
         confidence: 0.85 });
     }
     var ownSame = recent.filter(function (h) {
-      return h.by === 'pico' && norm(h.text) === n;
+      return who(h) === 'pico' && norm(h.text) === n;
     });
     if (ownSame.length) {
       out.push({ kind: 'self-repeat', severity: 0.6,
@@ -158,13 +159,17 @@
     /* M6: 共通基盤の命題と、同じ主語で述語が食い違う素朴検出。
        「XはYだ」形同士で Y が違う場合のみ。訂正マーカーがあれば除外。 */
     var m = String(text).match(/^(.{1,12}?)(?:は|が)(.{1,20}?)(?:だ|です|だった|でした)[。！]?$/);
-    if (m && !/(ではなく|じゃなく|違)/.test(text)) {
+    /* 形容・評価述語（静か／好き等）は両立するので矛盾にしない。
+       長期ラリー検証で「星空は静かです」が誤検出された。 */
+    var EVAL = /(好き|苦手|静か|きれい|綺麗|美味しい|おいしい|楽しい|嬉しい|うれしい|悲しい|暑い|寒い|忙しい|元気|大丈夫|有名|便利|簡単|難しい|大切|大事|気持ちいい|すごい|いい|良い|悪い|多い|少ない|高い|安い|近い|遠い|新しい|古い|大きい|小さい)$/;
+    if (m && !EVAL.test(m[2]) && !/(ではなく|じゃなく|違)/.test(text)) {
       var ground = ((state && state.commonGround) || []).filter(
         function (g) { return !g.superseded; });
       var conflict = ground.some(function (g) {
         var gm = String(g.text || '').match(
           /^(.{1,12}?)(?:は|が)(.{1,20}?)(?:だ|です|だった|でした)/);
-        return gm && gm[1] === m[1] && norm(gm[2]) !== norm(m[2]);
+        return gm && gm[1] === m[1] && !EVAL.test(gm[2]) &&
+          norm(gm[2]) !== norm(m[2]);
       });
       if (conflict) {
         out.push({ kind: 'contradiction', severity: 0.65,
