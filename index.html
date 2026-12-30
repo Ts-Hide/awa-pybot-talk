@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AWA-PYBOT TALK — 754バイトの声 × IF文64万行の頭脳</title>
+<meta name="description" content="日本語で話しかけると、自動翻訳を挟んでIF文だけのチャットボットPyBotが考え、754バイトの音声モデルawa-ttsが日本語で返事するページ。">
+<style>
+  :root{
+    --bg:#050807; --panel:#0a0f0c; --line:#1e3a2a; --green:#39ff7a; --cyan:#2ee6e6;
+    --yellow:#ffe94a; --magenta:#ff4ae0; --red:#ff5252; --dim:#7fae8f; --text:#d8ffe2;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
+    font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;}
+  body{background:
+    repeating-linear-gradient(0deg, rgba(57,255,122,.03) 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at 50% 0%, #0d1a12 0%, var(--bg) 70%);
+    min-height:100dvh; padding:12px 12px calc(16px + env(safe-area-inset-bottom));}
+  .wrap{max-width:640px;margin:0 auto}
+  h1{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:clamp(22px,6vw,34px);
+    margin:4px 0 2px;letter-spacing:.06em;color:var(--cyan);
+    text-shadow:2px 2px 0 #0a4a4a, 0 0 18px rgba(46,230,230,.45)}
+  h1 .sub{color:var(--yellow);font-size:.55em;text-shadow:2px 2px 0 #4a420a}
+  .tagline{color:var(--dim);font-size:13px;margin:0 0 12px;line-height:1.6}
+  .panel{border:2px solid var(--line);background:var(--panel);padding:12px;margin-bottom:12px;
+    box-shadow:0 0 0 2px #000, inset 0 0 24px rgba(57,255,122,.05)}
+  .panel h2{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;letter-spacing:.25em;
+    color:var(--dim);margin:0 0 10px;font-weight:normal}
+  /* PCG display */
+  #pcg{display:block;width:100%;height:96px;image-rendering:pixelated;background:#020403;
+    border:1px solid var(--line)}
+  #reading{font-size:13px;color:var(--yellow);min-height:1.4em;margin-top:8px;word-break:break-all}
+  #perf{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;color:var(--dim)}
+  /* mode tabs */
+  .modes{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+  .mode-btn{appearance:none;border:2px solid var(--line);background:#08110b;color:var(--dim);
+    padding:10px 4px;font-size:14px;cursor:pointer;line-height:1.35;min-height:52px}
+  .mode-btn small{display:block;font-size:10px}
+  .mode-btn.active{border-color:var(--magenta);color:var(--magenta);
+    box-shadow:inset 0 0 12px rgba(255,74,224,.18)}
+  .mode-btn.active.green{border-color:var(--green);color:var(--green);
+    box-shadow:inset 0 0 12px rgba(57,255,122,.15)}
+  /* pybot loader */
+  #pybotPanel{border-color:#4a1e44}
+  #pybotPanel p{font-size:13px;line-height:1.7;margin:0 0 10px}
+  #pybotPanel .pink{color:var(--magenta)}
+  .big-btn{appearance:none;width:100%;border:2px solid var(--magenta);background:#3a0a33;
+    color:#ffd7f8;font-size:16px;padding:14px;cursor:pointer;min-height:52px}
+  .big-btn:disabled{opacity:.45;cursor:default}
+  #loadBarWrap{height:14px;border:1px solid var(--line);margin-top:10px;background:#020403;display:none}
+  #loadBar{height:100%;width:0%;background:repeating-linear-gradient(90deg,var(--magenta) 0 10px,#8a1e7d 10px 12px);
+    transition:width .3s}
+  #loadStatus{font-size:13px;color:var(--yellow);margin-top:8px;min-height:1.4em;line-height:1.6}
+  /* log */
+  #log{display:flex;flex-direction:column;gap:8px;max-height:46dvh;overflow-y:auto;padding-right:2px}
+  .bubble{border:2px solid var(--line);padding:8px 10px;font-size:15px;line-height:1.6;
+    max-width:92%;word-break:break-word;white-space:pre-wrap}
+  .bubble .who{display:block;font-size:11px;color:var(--dim);margin-bottom:2px;
+    font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:.1em}
+  .bubble.bot{align-self:flex-start;border-color:#1e5a34;background:#07130b}
+  .bubble.me{align-self:flex-end;border-color:#14555a;background:#061214}
+  .bubble .sub{display:block;font-size:12px;color:var(--dim);margin-top:4px}
+  .bubble.err{border-color:#5a1e1e;background:#140707}
+  /* controls */
+  .controls{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:8px;margin-top:10px}
+  .ctl{appearance:none;border:2px solid var(--line);background:#08110b;color:var(--text);
+    font-size:15px;padding:12px 4px;cursor:pointer;min-height:52px}
+  .ctl:disabled{opacity:.4;cursor:default}
+  #talkBtn{background:var(--cyan);color:#03272a;border-color:var(--cyan);font-weight:bold;font-size:18px}
+  #talkBtn.listening{background:var(--red);border-color:var(--red);color:#2a0303;
+    animation:blink 1s steps(2) infinite}
+  @keyframes blink{50%{filter:brightness(1.35)}}
+  #stopBtn{color:var(--red);border-color:#5a1e1e}
+  #contBtn.on{color:var(--green);border-color:var(--green)}
+  #textRow{display:flex;gap:8px;margin-top:8px}
+  #textInput{flex:1;background:#020403;border:2px solid var(--line);color:var(--text);
+    font-size:16px;padding:12px;min-height:52px;min-width:0}
+  #sendBtn{appearance:none;border:2px solid var(--yellow);background:#1a1703;color:var(--yellow);
+    font-size:15px;padding:0 18px;cursor:pointer;min-height:52px}
+  #status{font-size:12px;color:var(--dim);line-height:1.7;margin-top:10px}
+  #status .warn{color:var(--yellow)}
+  /* direct tts */
+  .presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .preset{appearance:none;border:1px solid var(--line);background:#08110b;color:var(--dim);
+    font-size:12px;padding:8px 10px;cursor:pointer;min-height:36px}
+  select{background:#020403;color:var(--text);border:2px solid var(--line);
+    font-size:14px;padding:10px;min-height:48px}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  footer{font-size:12px;color:var(--dim);line-height:1.8;padding:4px 2px 24px}
+  footer a{color:var(--cyan)}
+  .hidden{display:none !important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>AWA-PYBOT <span class="sub">TALK</span></h1>
+  <p class="tagline">754バイトの声（awa-tts）× IF文約64万行の頭脳（PyBot）。<br>
+  日本語で話しかけると、自動翻訳を挟んで考え、754バイトの声で返事します。</p>
+
+  <section class="panel" aria-label="PCG voice display">
+    <h2>PCG VOICE DISPLAY</h2>
+    <canvas id="pcg" width="320" height="96"></canvas>
+    <div id="reading">ヨミ —</div>
+    <div id="perf">音声モデル754バイト。漢字G2P込みでも約6KBの声。</div>
+  </section>
+
+  <section class="panel" aria-label="conversation">
+    <h2>CONVERSATION かいわ</h2>
+    <div class="modes" role="tablist">
+      <button class="mode-btn green" id="modeMz" type="button">エムゼットくん<small>日本語ルール＋754Bの声</small></button>
+      <button class="mode-btn active" id="modePyJa" type="button">PyBot 日本語<small>翻訳⇄IF文64万行＋754Bの声</small></button>
+      <button class="mode-btn" id="modePyEn" type="button">PyBot English<small>英語直接＋ブラウザの声</small></button>
+    </div>
+
+    <div id="pybotPanel" class="panel" style="margin-top:12px">
+      <p><span class="pink">PyBot</span>はHugging Face製。重みも学習もなし、if-elseと正規表現と表引きだけ約64万行のPythonチャットボット（英語）。日本語モードでは「日本語→英訳→PyBot→和訳→754バイトの声」で会話します。</p>
+      <p>読み込むと Pyodide（ブラウザ内Python、約14MB）＋ PyBot本体 約13MB をCDNからダウンロードします。Wi-Fi推奨。初回は展開と読込に数十秒かかることがあります。読み込まなければ何もダウンロードしません。</p>
+      <button class="big-btn" id="loadPybotBtn" type="button">PyBotを読み込む（合計約27MB）</button>
+      <div id="loadBarWrap"><div id="loadBar"></div></div>
+      <div id="loadStatus"></div>
+    </div>
+
+    <div id="log" aria-live="polite"></div>
+
+    <div class="controls">
+      <button class="ctl" id="talkBtn" type="button">● 話す</button>
+      <button class="ctl" id="contBtn" type="button">連続モード OFF</button>
+      <button class="ctl" id="stopBtn" type="button">■ 会話停止</button>
+    </div>
+    <div id="textRow">
+      <input id="textInput" type="text" placeholder="テキストで話しかける" autocomplete="off" enterkeyhint="send">
+      <button id="sendBtn" type="button">送信</button>
+    </div>
+    <div id="status"></div>
+  </section>
+
+  <section class="panel" aria-label="direct tts">
+    <h2>DIRECT TTS よみあげ</h2>
+    <div class="row">
+      <select id="voiceSel" aria-label="音声モデル">
+        <option value="754b" selected>754B（既定）</option>
+        <option value="252b">252B（極限）</option>
+        <option value="2kb">2,016B（高音質）</option>
+      </select>
+      <button class="ctl" id="speakBtn" type="button" style="flex:1">上のテキストを読み上げる</button>
+    </div>
+    <div class="presets" id="presets"></div>
+  </section>
+
+  <footer>
+    声: <a href="https://github.com/sizumita/awa-tts" target="_blank" rel="noopener">awa-tts</a> by sizumita（Apache-2.0）／
+    頭脳: <a href="https://github.com/huggingface/pybot" target="_blank" rel="noopener">PyBot</a> by Hugging Face（Apache-2.0）／
+    Python: <a href="https://pyodide.org" target="_blank" rel="noopener">Pyodide</a><br>
+    翻訳はChromeの端末内翻訳（Translator API、文章は外へ出ません）を優先し、使えない場合は無料の翻訳サービス（Google翻訳の無料エンドポイント、予備MyMemory）へ文章を送ります。無料枠のため失敗することがあります。<br>
+    音声認識はブラウザの機能です（Chromeでは音声がGoogleのサーバーで処理されます）。iPhoneのChrome/Safariは音声認識が使えないためテキスト入力になります。PyBotの推論はブラウザ内（Pyodide）で行います。
+  </footer>
+</div>
+
+<script>
+'use strict';
+/* ================= awa-tts ================= */
+const SR = 24000;
+const enc = new TextEncoder(), dec = new TextDecoder();
+const mathEnv = { env: {
+  js_sin: Math.sin, js_cos: Math.cos, js_exp: Math.exp, js_log: Math.log,
+  js_log10: Math.log10, js_pow: Math.pow, js_floor: Math.floor, js_round: Math.round,
+}};
+const VOICES = {
+  '754b': './models/awa-voice-754b.a5v2',
+  '252b': './models/awa-voice-252b.a26',
+  '2kb':  './models/awa-voice-2kb.k2fn',
+};
+let ttsMod = null, g2pMod = null, audioCtx = null, activeSrc = null, analyser = null, rafId = 0;
+let loadedVoice = null;
+const $ = id => document.getElementById(id);
+
+async function fetchBytes(url){
+  const r = await fetch(url);
+  if(!r.ok) throw new Error('HTTP ' + r.status + ': ' + url);
+  return new Uint8Array(await r.arrayBuffer());
+}
+async function loadVoice(key){
+  const bytes = await fetchBytes(VOICES[key]);
+  const ex = ttsMod.exports;
+  ex.wasm_reset_all();
+  const ptr = ex.wasm_alloc(bytes.length);
+  new Uint8Array(ex.memory.buffer, ptr, bytes.length).set(bytes);
+  if(!ex.tts_load(ptr, bytes.length)) throw new Error('音声モデル読込失敗');
+  loadedVoice = key;
+}
+async function initAwa(){
+  const [ttsBytes, g2pBytes, g2pModel] = await Promise.all([
+    fetchBytes('./awa_tts.wasm'), fetchBytes('./awa_g2p.wasm'),
+    fetchBytes('./models/awa-g2p-5kb.ag2u'),
+  ]);
+  const [t, g] = await Promise.all([
+    WebAssembly.instantiate(ttsBytes, mathEnv),
+    WebAssembly.instantiate(g2pBytes, mathEnv),
+  ]);
+  ttsMod = t.instance; g2pMod = g.instance;
+  const ex = g2pMod.exports;
+  ex.wasm_reset_all();
+  const ptr = ex.wasm_alloc(g2pModel.length);
+  new Uint8Array(ex.memory.buffer, ptr, g2pModel.length).set(g2pModel);
+  if(!ex.g2p_load(ptr, g2pModel.length)) throw new Error('G2Pモデル読込失敗');
+  await loadVoice($('voiceSel').value);
+}
+function runG2p(text){
+  const ex = g2pMod.exports;
+  ex.wasm_reset();
+  const u8 = enc.encode(text);
+  const ptr = ex.wasm_alloc(u8.length + 1);
+  const mem = new Uint8Array(ex.memory.buffer);
+  mem.set(u8, ptr); mem[ptr + u8.length] = 0;
+  const n = ex.g2p_convert(ptr);
+  if(n <= 0) return text;
+  return dec.decode(new Uint8Array(ex.memory.buffer, ex.g2p_out_ptr(), n));
+}
+function runTts(reading){
+  const ex = ttsMod.exports;
+  ex.wasm_reset();
+  const u8 = enc.encode(reading);
+  const ptr = ex.wasm_alloc(u8.length + 1);
+  const mem = new Uint8Array(ex.memory.buffer);
+  mem.set(u8, ptr); mem[ptr + u8.length] = 0;
+  const n = ex.tts_synth(ptr);
+  if(n <= 0) return null;
+  return new Float32Array(ex.memory.buffer, ex.tts_pcm_ptr(), n).slice();
+}
+/* PCG tile waveform + face */
+const pcg = $('pcg'), pctx = pcg.getContext('2d');
+function drawPcg(levels, mouth){
+  const W = 320, H = 96, cell = 8;
+  pctx.fillStyle = '#020403'; pctx.fillRect(0, 0, W, H);
+  // face (8x8 tiles at left)
+  pctx.fillStyle = '#39ff7a';
+  pctx.fillRect(8, 16, 40, 8);                    // brow band
+  pctx.fillStyle = '#2ee6e6';
+  pctx.fillRect(16, 32, 8, 8); pctx.fillRect(32, 32, 8, 8); // eyes
+  pctx.fillStyle = '#ffe94a';
+  const mh = mouth ? 16 : 4;
+  pctx.fillRect(20, 56 - mh/2 + 4, 16, mh);       // mouth
+  // tile bars
+  const n = levels.length, x0 = 64, bw = Math.floor((W - x0 - 8) / n);
+  for(let i = 0; i < n; i++){
+    const v = Math.max(0.04, Math.min(1, levels[i]));
+    const rows = Math.max(1, Math.round(v * 10));
+    for(let r = 0; r < rows; r++){
+      const y = H/2 - (r - rows/2) * cell - cell/2;
+      pctx.fillStyle = r > 7 ? '#ffe94a' : (r > 4 ? '#a6ff39' : '#39ff7a');
+      pctx.fillRect(x0 + i*bw + 1, y, bw - 2, cell - 2);
+    }
+  }
+}
+drawPcg(new Float32Array(28).fill(0.08), false);
+
+function stopPlayback(){
+  if(rafId){ cancelAnimationFrame(rafId); rafId = 0; }
+  if(activeSrc){ try{ activeSrc.stop(); }catch(_){} activeSrc.disconnect(); activeSrc = null; }
+  drawPcg(new Float32Array(28).fill(0.08), false);
+}
+function playPcm(pcm){
+  return new Promise(resolve => {
+    stopPlayback();
+    if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if(audioCtx.state === 'suspended') audioCtx.resume();
+    const buf = audioCtx.createBuffer(1, pcm.length, SR);
+    buf.getChannelData(0).set(pcm);
+    analyser = audioCtx.createAnalyser(); analyser.fftSize = 256;
+    const td = new Float32Array(analyser.fftSize);
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf; src.connect(analyser); analyser.connect(audioCtx.destination);
+    activeSrc = src;
+    const levels = new Float32Array(28);
+    const loop = () => {
+      if(!activeSrc) return;
+      analyser.getFloatTimeDomainData(td);
+      let rms = 0; for(let i = 0; i < td.length; i++) rms += td[i]*td[i];
+      rms = Math.sqrt(rms / td.length);
+      for(let i = 0; i < 28; i++){
+        const tap = Math.abs(td[Math.floor(i * td.length / 28)]) * 2.4;
+        levels[i] = levels[i]*0.5 + Math.min(1, rms*4 + tap*0.4)*0.5;
+      }
+      drawPcg(levels, rms > 0.03);
+      rafId = requestAnimationFrame(loop);
+    };
+    rafId = requestAnimationFrame(loop);
+    src.onended = () => {
+      if(activeSrc === src){ activeSrc = null; if(rafId) cancelAnimationFrame(rafId); rafId = 0;
+        drawPcg(new Float32Array(28).fill(0.08), false); }
+      resolve();
+    };
+    src.start();
+  });
+}
+async function speakJa(text){
+  const t0 = performance.now();
+  const reading = runG2p(text);
+  const t1 = performance.now();
+  const pcm = runTts(reading);
+  const t2 = performance.now();
+  $('reading').textContent = 'ヨミ ' + reading;
+  if(!pcm) throw new Error('音声合成に失敗しました');
+  $('perf').textContent =
+    'G2P ' + (t1-t0).toFixed(1) + 'ms ・ TTS ' + (t2-t1).toFixed(1) + 'ms ・ 音声 ' +
+    (pcm.length/SR).toFixed(2) + 's ・ RTF ' + (((t2-t0)/1000)/(pcm.length/SR)).toFixed(3) + 'x';
+  await playPcm(pcm);
+}
+function speakEn(text){
+  return new Promise(resolve => {
+    try{
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'en-US';
+      u.onend = resolve; u.onerror = resolve;
+      speechSynthesis.speak(u);
+    }catch(_){ resolve(); }
+  });
+}
+
+/* ================= translation ================= */
+const translatorCache = {};
+async function translateLocal(text, from, to){
+  if(!('Translator' in self)) return null;
+  try{
+    const key = from + '>' + to;
+    if(!translatorCache[key]){
+      const avail = await Translator.availability({ sourceLanguage: from, targetLanguage: to });
+      if(avail === 'unavailable') return null;
+      translatorCache[key] = await Translator.create({ sourceLanguage: from, targetLanguage: to });
+    }
+    return await translatorCache[key].translate(text);
+  }catch(_){ return null; }
+}
+async function translateGoogle(text, from, to){
+  const url = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=' +
+    from + '&tl=' + to + '&dt=t&q=' + encodeURIComponent(text);
+  const r = await fetch(url);
+  if(!r.ok) throw new Error('翻訳サービス HTTP ' + r.status);
+  const data = await r.json();
+  return data[0].map(seg => seg[0]).join('');
+}
+async function translateMyMemory(text, from, to){
+  const url = 'https://api.mymemory.translated.net/get?q=' + encodeURIComponent(text) +
+    '&langpair=' + from + '|' + to;
+  const r = await fetch(url);
+  if(!r.ok) throw new Error('MyMemory HTTP ' + r.status);
+  const data = await r.json();
+  const t = data && data.responseData && data.responseData.translatedText;
+  if(!t || /QUERY LENGTH LIMIT|INVALID/.test(t)) throw new Error('MyMemory無料枠超過');
+  return t;
+}
+async function translate(text, from, to){
+  const local = await translateLocal(text, from, to);
+  if(local) return local;
+  try{ return await translateGoogle(text, from, to); }
+  catch(e1){
+    try{ return await translateMyMemory(text, from, to); }
+    catch(e2){ throw new Error('翻訳に失敗しました（' + e1.message + ' / ' + e2.message + '）'); }
+  }
+}
+
+/* ================= PyBot via Pyodide ================= */
+const PYODIDE_URL = 'https://cdn.jsdelivr.net/pyodide/v0.27.5/full/pyodide.js';
+const PYBOT_WHEEL = 'https://files.pythonhosted.org/packages/2f/c6/cd4cec27dd92e01699cea7b288875755244036f6f05b348f19942c5605d6/pybot_hf-0.1.2-py3-none-any.whl';
+let pyodide = null, pybotReady = false, pybotLoading = false;
+
+function setLoad(pct, msg){
+  $('loadBarWrap').style.display = 'block';
+  $('loadBar').style.width = pct + '%';
+  if(msg) $('loadStatus').textContent = msg;
+}
+function loadScript(src){
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = src; s.onload = resolve;
+    s.onerror = () => reject(new Error('スクリプト読込失敗: ' + src));
+    document.head.appendChild(s);
+  });
+}
+async function loadPybot(){
+  if(pybotReady || pybotLoading) return;
+  pybotLoading = true;
+  const btn = $('loadPybotBtn');
+  btn.disabled = true;
+  const t0 = Date.now();
+  const tick = setInterval(() => {
+    const sec = Math.round((Date.now() - t0) / 1000);
+    const el = $('loadStatus');
+    if(el.dataset.base) el.textContent = el.dataset.base + '（' + sec + '秒経過）';
+  }, 1000);
+  const stage = (pct, msg) => { setLoad(pct); $('loadStatus').dataset.base = msg;
+    $('loadStatus').textContent = msg; };
+  try{
+    stage(5, 'Pyodideを読み込んでいます…');
+    await loadScript(PYODIDE_URL);
+    stage(20, 'Pythonランタイムを起動しています…');
+    pyodide = await loadPyodide({ indexURL: 'https://cdn.jsdelivr.net/pyodide/v0.27.5/full/' });
+    stage(45, 'PyBot本体（約13MB）をダウンロードしています…');
+    const wheel = await fetchBytes(PYBOT_WHEEL);
+    stage(70, 'PyBotを展開しています…（画面が固まることがあります）');
+    await new Promise(r => setTimeout(r, 50));
+    pyodide.FS.writeFile('/tmp/pybot.whl', wheel);
+    await pyodide.runPythonAsync(`
+import zipfile, sys
+zipfile.ZipFile('/tmp/pybot.whl').extractall('/tmp/pybot_pkg')
+sys.path.insert(0, '/tmp/pybot_pkg')
+`);
+    stage(85, 'IF文64万行を読み込んでいます…（画面が固まることがあります）');
+    await new Promise(r => setTimeout(r, 50));
+    await pyodide.runPythonAsync(`
+from bot.runtime import turn as _pybot_turn
+_pybot_memory = {}
+def pybot_reply(text):
+    r = _pybot_turn(text, _pybot_memory)
+    if isinstance(r, dict):
+        return (r.get('reply') or '', r.get('module') or '')
+    return (str(r), '')
+`);
+    stage(100, '準備完了。話しかけてね。');
+    $('loadStatus').dataset.base = '';
+    btn.textContent = 'PyBot 読込完了';
+    pybotReady = true;
+    addBubble('bot', 'PyBot', 'こんにちは。わたしはPyBot。重みなし、IF文約64万行の頭脳だよ。何か聞いてみて。');
+  }catch(e){
+    console.error(e);
+    $('loadStatus').dataset.base = '';
+    setLoad(0, '読み込みに失敗しました：' + e.message + '　もう一度お試しください。');
+    btn.disabled = false;
+    btn.textContent = 'PyBotをもう一度読み込む（合計約27MB）';
+  }finally{
+    clearInterval(tick);
+    pybotLoading = false;
+  }
+}
+async function pybotReply(enText){
+  const fn = pyodide.globals.get('pybot_reply');
+  const res = fn(enText);
+  const arr = res.toJs ? res.toJs() : res;
+  if(res.destroy) res.destroy();
+  fn.destroy();
+  return { reply: arr[0], module: arr[1] };
+}
+
+/* ================= エムゼットくん (local rules) ================= */
+const mzMemory = { name: null, turn: 0 };
+function mzReply(text){
+  mzMemory.turn++;
+  const t = text.replace(/\s/g, '');
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+  let m;
+  if(m = t.match(/(?:私|わたし|ぼく|僕|俺|おれ)の名前は(.+?)(?:です|だよ|だ|。|$)/)){
+    mzMemory.name = m[1];
+    return m[1] + 'さんだね。覚えたよ。よろしくね。';
+  }
+  if(/名前/.test(t) && /(何|なん|教えて)/.test(t) && !/私|わたし|ぼく|僕/.test(t))
+    return 'ぼくはエムゼットくん。MZ-1500の妖精だよ。754バイトの声でしゃべってるんだ。';
+  if(/私の名前|わたしの名前|ぼくの名前/.test(t))
+    return mzMemory.name ? mzMemory.name + 'さんだよ。覚えてるよ。' : 'まだ聞いてないなあ。名前を教えて？';
+  if(/おはよう/.test(t)) return pick(['おはよう。今日はどんな話をする？','おはようございます。いい朝だね。']);
+  if(/こんにちは|こんにちわ/.test(t)) return 'こんにちは。マイクでもテキストでも、話しかけてね。';
+  if(/こんばんは|こんばんわ/.test(t)) return 'こんばんは。夜のPCGはよく光るんだ。';
+  if(/さようなら|さよなら|バイバイ|またね/.test(t)) return 'またね。電源を切る前に、セーブを忘れずに。';
+  if(/ありがとう/.test(t)) return 'どういたしまして。';
+  if(/何時|なんじ/.test(t)){
+    const d = new Date();
+    return '今は' + d.getHours() + '時' + d.getMinutes() + '分だよ。';
+  }
+  if(/何曜日|なんようび|今日は何日/.test(t)){
+    const d = new Date(), w = '日月火水木金土'[d.getDay()];
+    return '今日は' + (d.getMonth()+1) + '月' + d.getDate() + '日、' + w + '曜日だよ。';
+  }
+  if(/天気/.test(t)) return 'ぼくは画面の中だから空が見えないんだ。そっちは晴れてる？';
+  if(m = t.match(/(.+)が好き/)) return m[1] + 'が好きなんだね。ぼくは矩形波の音が好きだよ。';
+  if(/疲れ|つかれ|しんどい/.test(t)) return 'おつかれさま。少し休んで、温かいものでも飲んでね。';
+  if(/眠い|ねむい/.test(t)) return '眠いときは寝るのが一番。ぼくは待ってるよ。';
+  if(/元気/.test(t)) return '元気だよ。クロックは3.58メガヘルツ、絶好調。そっちは？';
+  if(/冗談|ジョーク|笑わせて/.test(t))
+    return pick(['なぜZ80は道を渡ったの？　向こう側のメモリバンクに行くためだよ。',
+                 'ぼくの声は754バイト。でも気持ちは64キロバイトだよ。']);
+  if(/MZ-1500|エムゼット|パソコン|レトロ/.test(t))
+    return 'MZ-1500は1984年のパソコンだよ。PCGで320×200、8色。音はSN76489が2つに8253。ぼくの故郷だね。';
+  if(/歌|うた/.test(t)) return '歌はまだ練習中。矩形波でドレミなら鳴らせるんだけどね。';
+  if(/\?$|？$/.test(text.trim()))
+    return pick(['うーん、いい質問だね。ぼくはIF文でできてるから、答えは限られてるんだ。',
+                 'それは考えたことがなかったなあ。もっと教えて？']);
+  return pick(['へえ、そうなんだ。もっと聞かせて。','うんうん。それで？',
+               'なるほど。ぼくの754バイトの声、聞こえてる？','面白いね。その話、続きが気になるなあ。']);
+}
+
+/* ================= conversation ================= */
+let mode = 'pyja';           // 'mz' | 'pyja' | 'pyen'
+let continuous = false, busy = false, stopped = false;
+const logEl = $('log');
+function addBubble(kind, who, text, sub){
+  const d = document.createElement('div');
+  d.className = 'bubble ' + kind;
+  const w = document.createElement('span'); w.className = 'who'; w.textContent = who;
+  d.appendChild(w);
+  d.appendChild(document.createTextNode(text));
+  if(sub){
+    const s = document.createElement('span'); s.className = 'sub'; s.textContent = sub;
+    d.appendChild(s);
+  }
+  logEl.appendChild(d);
+  logEl.scrollTop = logEl.scrollHeight;
+  return d;
+}
+function setStatus(html){ $('status').innerHTML = html; }
+
+async function handleUtterance(text){
+  if(busy || !text.trim()) return;
+  busy = true; stopped = false;
+  updateControls();
+  try{
+    if(mode === 'mz'){
+      addBubble('me', 'あなた', text);
+      const reply = mzReply(text);
+      addBubble('bot', 'エムゼットくん', reply);
+      await speakJa(reply);
+    }else if(mode === 'pyen'){
+      if(!pybotReady){ addBubble('bot err', 'PyBot', 'まず上のボタンでPyBotを読み込んでね。'); return; }
+      addBubble('me', 'You', text);
+      const { reply, module } = await pybotReply(text);
+      addBubble('bot', 'PyBot', reply, module ? 'module: ' + module : '');
+      await speakEn(reply);
+    }else{ // pyja
+      if(!pybotReady){ addBubble('bot err', 'PyBot', 'まず上のボタンでPyBotを読み込んでね。'); return; }
+      const meBubble = addBubble('me', 'あなた', text, '英訳中…');
+      const en = await translate(text, 'ja', 'en');
+      meBubble.querySelector('.sub').textContent = 'EN: ' + en;
+      const { reply, module } = await pybotReply(en);
+      const ja = await translate(reply, 'en', 'ja');
+      addBubble('bot', 'PyBot', ja, 'EN: ' + reply + (module ? '（module: ' + module + '）' : ''));
+      await speakJa(ja);
+    }
+  }catch(e){
+    console.error(e);
+    addBubble('bot err', 'エラー', 'ごめんね、途中で失敗しちゃった。' + e.message);
+  }finally{
+    busy = false;
+    updateControls();
+    if(continuous && !stopped) startListening();
+  }
+}
+
+/* speech recognition */
+const Recog = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recog = null, listening = false;
+function startListening(){
+  if(!Recog || listening || busy) return;
+  recog = new Recog();
+  recog.lang = (mode === 'pyen') ? 'en-US' : 'ja-JP';
+  recog.interimResults = true;
+  recog.maxAlternatives = 1;
+  let finalText = '';
+  recog.onresult = ev => {
+    let interim = '';
+    for(const r of ev.results){
+      if(r.isFinal) finalText += r[0].transcript;
+      else interim += r[0].transcript;
+    }
+    setStatus('聞き取り中… ' + (finalText + interim));
+  };
+  recog.onerror = ev => {
+    listening = false; updateControls();
+    if(ev.error === 'not-allowed' || ev.error === 'service-not-allowed')
+      setStatus('<span class="warn">マイクが許可されていません。ブラウザのアドレスバーのマイク許可を確認してね。テキスト入力でも話せるよ。</span>');
+    else if(ev.error !== 'aborted' && ev.error !== 'no-speech')
+      setStatus('<span class="warn">音声認識エラー: ' + ev.error + '</span>');
+  };
+  recog.onend = () => {
+    listening = false; updateControls();
+    if(finalText.trim()) handleUtterance(finalText.trim());
+    else if(continuous && !stopped && !busy) startListening();
+  };
+  try{ recog.start(); listening = true; updateControls(); }
+  catch(_){ listening = false; }
+}
+function stopListening(){
+  if(recog){ try{ recog.abort(); }catch(_){} recog = null; }
+  listening = false;
+}
+function updateControls(){
+  const tb = $('talkBtn');
+  tb.textContent = listening ? '● 聞いてる…' : '● 話す';
+  tb.classList.toggle('listening', listening);
+  tb.disabled = busy || !Recog;
+  $('contBtn').textContent = '連続モード ' + (continuous ? 'ON' : 'OFF');
+  $('contBtn').classList.toggle('on', continuous);
+}
+
+/* wiring */
+function setMode(m){
+  mode = m;
+  $('modeMz').classList.toggle('active', m === 'mz');
+  $('modePyJa').classList.toggle('active', m === 'pyja');
+  $('modePyEn').classList.toggle('active', m === 'pyen');
+  $('pybotPanel').classList.toggle('hidden', m === 'mz');
+  $('textInput').placeholder = (m === 'pyen') ? 'Type in English' : 'テキストで話しかける';
+  if(m === 'mz') setStatus('エムゼットくんモード。日本語ルール＋754バイトの声。ダウンロードなしですぐ話せるよ。');
+  else if(m === 'pyja') setStatus('PyBot日本語モード。' + (pybotReady ? '日本語で話しかけてね。' : 'まず上のボタンでPyBotを読み込んでね（合計約27MB）。'));
+  else setStatus('PyBot English mode. ' + (pybotReady ? 'Speak or type in English.' : 'Load PyBot first (about 27MB).'));
+  if(!Recog) setStatus($('status').innerHTML +
+    '<br><span class="warn">このブラウザは音声認識に未対応です（iPhoneのChrome/Safari等）。テキスト入力で話しかけてね。</span>');
+}
+$('modeMz').onclick = () => setMode('mz');
+$('modePyJa').onclick = () => setMode('pyja');
+$('modePyEn').onclick = () => setMode('pyen');
+$('loadPybotBtn').onclick = loadPybot;
+$('talkBtn').onclick = () => { stopped = false; listening ? stopListening() : startListening(); updateControls(); };
+$('contBtn').onclick = () => {
+  continuous = !continuous;
+  if(continuous){ stopped = false; if(!listening && !busy) startListening(); }
+  updateControls();
+};
+$('stopBtn').onclick = () => {
+  stopped = true; continuous = false;
+  stopListening(); stopPlayback();
+  try{ speechSynthesis.cancel(); }catch(_){}
+  updateControls();
+  setStatus('会話を停止しました。');
+};
+function sendText(){
+  const v = $('textInput').value.trim();
+  if(!v) return;
+  $('textInput').value = '';
+  handleUtterance(v);
+}
+$('sendBtn').onclick = sendText;
+$('textInput').addEventListener('keydown', e => { if(e.key === 'Enter') sendText(); });
+$('voiceSel').onchange = async e => {
+  try{ await loadVoice(e.target.value); $('perf').textContent = '音声モデル ' + e.target.value + ' に切替えたよ。'; }
+  catch(err){ $('perf').textContent = '切替失敗: ' + err.message; }
+};
+$('speakBtn').onclick = async () => {
+  const v = $('textInput').value.trim() || 'こんにちは。754バイトの声だよ。';
+  try{ await speakJa(v); }catch(e){ $('perf').textContent = '失敗: ' + e.message; }
+};
+const PRESETS = ['おはようございます。今日もいい天気ですね。','わたしは754バイトの声です。',
+  'エムゼット1500のピーシージーで、波形を表示しています。','今日はどんな一日でしたか？'];
+for(const p of PRESETS){
+  const b = document.createElement('button');
+  b.className = 'preset'; b.type = 'button'; b.textContent = p;
+  b.onclick = () => { $('textInput').value = p; };
+  $('presets').appendChild(b);
+}
+
+/* boot */
+addBubble('bot', 'エムゼットくん', 'こんにちは。マイクを押して、話しかけてね。754バイトの声でお返事するよ。');
+setMode('pyja');
+updateControls();
+initAwa().then(() => {
+  $('perf').textContent = 'awa-tts準備完了。音声モデル754バイト、漢字G2P 5,619バイト。';
+}).catch(e => {
+  $('perf').textContent = 'awa-tts読込失敗: ' + e.message;
+});
+</script>
+</body>
+</html>
