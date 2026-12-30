@@ -9,148 +9,28 @@
    UMD, no dependencies. See SKELETON.md. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    var parser = null;
+    var parser = null, lexicon = null;
     try { parser = require('./parser.js'); } catch (e) { /* optional */ }
-    module.exports = factory(parser);
-  } else root.PicoSkeleton = factory(root.PicoParser || null);
-})(typeof self !== 'undefined' ? self : this, function (Parser) {
+    try { lexicon = require('./lexicon.js'); } catch (e) { /* optional */ }
+    module.exports = factory(parser, lexicon);
+  } else root.PicoSkeleton = factory(root.PicoParser || null, root.PicoLexicon || null);
+})(typeof self !== 'undefined' ? self : this, function (Parser, Lexicon) {
   'use strict';
 
   /* ---------- frame / pattern table (shared by analyze & generate) ----------
-     roles: ARG -> default case particle for generation.
-     forms: surface endings recognised in analysis, keyed by
-     tense_polarity (present, past, neg, pastNeg) x plain/polite is
-     collapsed: each form entry carries its own features. */
-  function V(lemma, frame, roles, forms) {
-    return { lemma: lemma, frame: frame, roles: roles, forms: forms, kind: 'verb' };
-  }
+     Data lives in lexicon.js: acts (closed set) > conjugation
+     rules (forms generated per verb class) > ~200 predicate
+     frames > noun classes + seed nouns. See SKELETON.md §10. */
   function F(surface, tense, polarity, polite, extra) {
     var f = { surface: surface, tense: tense || 'present',
               polarity: polarity || 'affirmative', polite: !!polite };
     if (extra) for (var k in extra) f[k] = extra[k];
     return f;
   }
+  var LEXICON = Lexicon ? Lexicon.buildLexicon() : [];
+  var NOUN_CLASS = Lexicon ? Lexicon.NOUN_CLASS : {};
+  var ACTS = Lexicon ? Lexicon.ACTS : {};
 
-  var LEXICON = [
-    V('作る', 'make', { ARG0: 'は', ARG1: 'を' },
-      [F('作りました','past','affirmative',1),F('作りませんでした','past','negative',1),
-       F('作りません','present','negative',1),F('作ります','present','affirmative',1),
-       F('作らなかった','past','negative'),F('作らない','present','negative'),
-       F('作った','past'),F('作る')]),
-    V('食べる', 'eat', { ARG0: 'は', ARG1: 'を' },
-      [F('食べられました','past','affirmative',1,{modality:'potential'}),
-       F('食べられます','present','affirmative',1,{modality:'potential'}),
-       F('食べられない','present','negative',0,{modality:'potential'}),
-       F('食べられる','present','affirmative',0,{modality:'potential'}),
-       F('食べました','past','affirmative',1),F('食べません','present','negative',1),
-       F('食べなかった','past','negative'),F('食べない','present','negative'),
-       F('食べたい','present','affirmative',0,{modality:'desire'}),
-       F('食べた','past'),F('食べる')]),
-    V('買う', 'buy', { ARG0: 'は', ARG1: 'を', ARG2: 'に' },
-      [F('買いました','past','affirmative',1),F('買いません','present','negative',1),
-       F('買わなかった','past','negative'),F('買わない','present','negative'),
-       F('買った','past'),F('買う')]),
-    V('行く', 'go', { ARG0: 'は', ARG2: 'に' },
-      [F('行きました','past','affirmative',1),F('行きません','present','negative',1),
-       F('行かなかった','past','negative'),F('行かない','present','negative'),
-       F('行った','past'),F('行く')]),
-    V('来る', 'come', { ARG0: 'は', ARG2: 'に' },
-      [F('来ました','past','affirmative',1),F('来ません','present','negative',1),
-       F('来なかった','past','negative'),F('来ない','present','negative'),
-       F('来た','past'),F('来る')]),
-    V('会う', 'meet', { ARG0: 'は', ARG2: 'に' },
-      [F('会いました','past','affirmative',1),F('会いません','present','negative',1),
-       F('会わなかった','past','negative'),F('会わない','present','negative'),
-       F('会った','past'),F('会う')]),
-    V('教える', 'teach', { ARG0: 'は', ARG1: 'を', ARG2: 'に' },
-      [F('教えました','past','affirmative',1),F('教えません','present','negative',1),
-       F('教えなかった','past','negative'),F('教えない','present','negative'),
-       F('教えた','past'),F('教える')]),
-    V('習う', 'learn', { ARG0: 'は', ARG1: 'を', ARG2: 'に' },
-      [F('習いました','past','affirmative',1),F('習いません','present','negative',1),
-       F('習わなかった','past','negative'),F('習わない','present','negative'),
-       F('習った','past'),F('習う')]),
-    V('学ぶ', 'learn', { ARG0: 'は', ARG1: 'を' },
-      [F('学びました','past','affirmative',1),F('学びません','present','negative',1),
-       F('学ばなかった','past','negative'),F('学ばない','present','negative'),
-       F('学んだ','past'),F('学ぶ')]),
-    V('知る', 'know', { ARG0: 'は', ARG1: 'を' },
-      [F('知っています','present','affirmative',1,{aspect:'resultative'}),
-       F('知っていました','past','affirmative',1,{aspect:'resultative'}),
-       F('知りません','present','negative',1),
-       F('知ってる','present','affirmative',0,{aspect:'resultative'}),
-       F('知っている','present','affirmative',0,{aspect:'resultative'}),
-       F('知ってた','past','affirmative',0,{aspect:'resultative'}),
-       F('知らなかった','past','negative'),F('知らない','present','negative'),
-       F('しってる','present','affirmative',0,{aspect:'resultative'}),
-       F('しらない','present','negative'),F('しってた','past','affirmative',0,{aspect:'resultative'}),
-       F('知った','past'),F('知る')]),
-    V('働く', 'work', { ARG0: 'は' },
-      [F('働きました','past','affirmative',1),F('働きません','present','negative',1),
-       F('働かなかった','past','negative'),F('働かない','present','negative'),
-       F('働いた','past'),F('働く')]),
-    V('疲れる', 'tired', { ARG0: 'は' },
-      [F('疲れました','past','affirmative',1),F('疲れています','present','affirmative',1,{aspect:'resultative'}),
-       F('疲れてる','present','affirmative',0,{aspect:'resultative'}),
-       F('疲れていない','present','negative',0,{aspect:'resultative'}),
-       F('疲れた','past'),F('疲れる')]),
-    V('ある', 'exist', { ARG1: 'が', ARG2: 'に' },
-      [F('ありました','past','affirmative',1),F('ありません','present','negative',1),
-       F('なかった','past','negative'),F('ない','present','negative'),
-       F('あった','past'),F('ある')]),
-    V('いる', 'exist', { ARG1: 'が', ARG2: 'に' },
-      [F('いました','past','affirmative',1),F('いません','present','negative',1),
-       F('いなかった','past','negative'),F('いない','present','negative'),
-       F('いた','past'),F('いる')]),
-    /* adjectival predicates: 好き/嫌い take ARG1 with が (Japanese
-       double-subject / experiencer construction) */
-    { lemma: '好き', frame: 'like', kind: 'adjectival', roles: { ARG0: 'は', ARG1: 'が' },
-      forms: [F('好きでした','past','affirmative',1),F('好きではありません','present','negative',1),
-              F('好きじゃない','present','negative'),F('好きだった','past'),
-              F('好きです','present','affirmative',1),F('好きだ'),F('好き')] },
-    { lemma: '嫌い', frame: 'dislike', kind: 'adjectival', roles: { ARG0: 'は', ARG1: 'が' },
-      forms: [F('嫌いでした','past','affirmative',1),F('嫌いではありません','present','negative',1),
-              F('嫌いじゃない','present','negative'),F('嫌いだった','past'),
-              F('嫌いです','present','affirmative',1),F('嫌いだ'),F('嫌い')] },
-    { lemma: '嬉しい', frame: 'emotion', kind: 'adjective', roles: { ARG0: 'は' },
-      forms: [F('嬉しかった','past'),F('嬉しくない','present','negative'),
-              F('嬉しいです','present','affirmative',1),F('嬉しい')] },
-    { lemma: '悲しい', frame: 'emotion', kind: 'adjective', roles: { ARG0: 'は' },
-      forms: [F('悲しかった','past'),F('悲しくない','present','negative'),
-              F('悲しいです','present','affirmative',1),F('悲しい')] },
-    { lemma: '楽しい', frame: 'emotion', kind: 'adjective', roles: { ARG0: 'は' },
-      forms: [F('楽しかった','past'),F('楽しくない','present','negative'),
-              F('楽しいです','present','affirmative',1),F('楽しい')] },
-    { lemma: '眠い', frame: 'state', kind: 'adjective', roles: { ARG0: 'は' },
-      forms: [F('眠かった','past'),F('眠くない','present','negative'),
-              F('眠いです','present','affirmative',1),F('眠い')] },
-    { lemma: '忙しい', frame: 'state', kind: 'adjective', roles: { ARG0: 'は' },
-      forms: [F('忙しかった','past'),F('忙しくない','present','negative'),
-              F('忙しいです','present','affirmative',1),F('忙しい')] },
-    { lemma: 'すごい', frame: 'praise', kind: 'adjective', roles: { ARG0: 'は' },
-      forms: [F('すごかった','past'),F('すごいです','present','affirmative',1),F('すごい')] },
-    /* copula: identity / definition / attribution. ARG1 is the
-       complement; generation puts no particle before it. */
-    { lemma: 'だ', frame: 'copula', kind: 'copula', roles: { ARG0: 'は', ARG1: '' },
-      forms: [F('ではありませんでした','past','negative',1),F('ではありません','present','negative',1),
-              F('じゃなかった','past','negative'),F('じゃない','present','negative'),
-              F('でした','past','affirmative',1),F('だった','past'),
-              F('です','present','affirmative',1),F('だ'),F('である')] },
-  ];
-
-  /* noun classes that disambiguate で (place vs instrument vs cause)
-     and に (goal vs recipient vs time). Small built-in table;
-     taught words can extend it via learnWord(). */
-  var NOUN_CLASS = {
-    'お店':'place','店':'place','学校':'place','家':'place','京都':'place','東京':'place',
-    '公園':'place','駅':'place','会社':'place','部屋':'place','台所':'place',
-    '箸':'instrument','はし':'instrument','スプーン':'instrument','ナイフ':'instrument',
-    '仕事':'cause','勉強':'cause','雨':'cause','風邪':'cause',
-    '友達':'person','先生':'person','母':'person','父':'person','あなた':'person',
-    '私':'person','ぼく':'person','ピコ':'person','彼':'person','彼女':'person',
-    '今日':'time','明日':'time','昨日':'time','今':'time','朝':'time','夜':'time',
-    '来月':'time','先週':'time','週末':'time',
-  };
   var TIME_WORDS = ['今日','明日','昨日','今朝','今晩','今','朝','夜','来月','先月','先週','来週','週末','さっき','あとで'];
   var WH = { '何':'thing','なに':'thing','誰':'person','だれ':'person','どこ':'place',
              'いつ':'time','なぜ':'reason','どうして':'reason','どう':'manner','いくつ':'quantity' };
@@ -182,10 +62,25 @@
      Particles: は が を に で から へ と も の(possessive, kept inside).
      Returns [{text, particle}] in surface order; trailing text with
      no particle is {text, particle:null}. */
+  var NOUN_WORDS = Object.keys(NOUN_CLASS).sort(function (a, b) { return b.length - a.length; });
+  var MASU_STEMS = {};
+  LEXICON.forEach(function (e) {
+    e.forms.forEach(function (f) {
+      if (/ます$/.test(f.surface)) MASU_STEMS[f.surface.slice(0, -2)] = e.lemma;
+    });
+  });
   function casePhrases(prefix) {
     var out = [], buf = '', i = 0;
     var multi = ['から','まで','より'];
     while (i < prefix.length) {
+      /* protect seed nouns containing particle-shaped kana
+         (朝ごはん, 隣の人) from being split at は/の */
+      var matchedNoun = null;
+      for (var ni = 0; ni < NOUN_WORDS.length; ni++) {
+        var w = NOUN_WORDS[ni];
+        if (w.length >= 2 && prefix.slice(i, i + w.length) === w) { matchedNoun = w; break; }
+      }
+      if (matchedNoun) { buf += matchedNoun; i += matchedNoun.length; continue; }
       var two = prefix.slice(i, i + 2);
       if (multi.indexOf(two) >= 0 && buf) {
         out.push({ text: buf, particle: two }); buf = ''; i += 2; continue;
@@ -211,9 +106,14 @@
       entry.forms.forEach(function (form) {
         if (core.length >= form.surface.length &&
             core.slice(-form.surface.length) === form.surface) {
-          if (!best || form.surface.length > best.form.surface.length) {
-            best = { entry: entry, form: form,
-                     prefix: core.slice(0, core.length - form.surface.length) };
+          var candPrefix = core.slice(0, core.length - form.surface.length);
+          var boundary = function (p) {
+            return p === '' || 'はがをにでへとも'.indexOf(p.slice(-1)) >= 0;
+          };
+          if (!best || form.surface.length > best.form.surface.length ||
+              (form.surface.length === best.form.surface.length &&
+               boundary(candPrefix) && !boundary(best.prefix))) {
+            best = { entry: entry, form: form, prefix: candPrefix };
           }
         }
       });
@@ -229,7 +129,7 @@
     var stripped = stripFinal(body);
     var core = stripped.core;
     /* question particle か after predicate */
-    if (/か$/.test(core) && !/ですか$|ますか$/.test(core)) core = core.slice(0, -1);
+    if (/か$/.test(core) && !/ですか$|ますか$|ませんか$|ましょうか$/.test(core)) core = core.slice(0, -1);
     core = core.replace(/(です|ます)か$/, '$1');
 
     var skel = {
@@ -251,19 +151,60 @@
       return skel;
     }
 
-    /* request / scold surface acts before predicate analysis */
-    if (/静かにして|やめて|だめ|ダメ|いけません|禁止/.test(body)) {
-      skel.act = /だめ|ダメ|いけません/.test(body) ? 'scold' : 'request';
-      skel.predicate = { lemma: '静かにする', frame: 'request' };
-      skel.roles.ARG1 = ref('静かに', null);
-      skel.confidence = 0.85;
-      return skel;
+    /* closed-set speech acts recognised on the surface before
+       predicate analysis (greeting/thanks/apology/ack/farewell/
+       promise/scold/request/praise). Content-bearing acts
+       (emotion/teach/invitation/offer) are set from the frame. */
+    var ACT_PATTERNS = [
+      ['farewell', /^(さようなら|またね|じゃあね|おやすみ(なさい)?|バイバイ|行ってきます|行ってらっしゃい|ただいま|おかえり)/],
+      ['greeting', /^(こんにちは|こんばんは|おはよう(ございます)?|はじめまして|よろしく(お願いします)?|やあ|もしもし|久しぶり)/],
+      ['thanks', /ありがとう|感謝(し|です)/],
+      ['apology', /ごめん|すみません|申し訳|悪かった/],
+      ['ack', /^(うん|ううん|はい|そうだね|そうですね|そうか|なるほど|わかった|分かった|へえ|ふうん)$/],
+      ['promise', /約束(する|した|だ|です)?(よ|ね)?$|必ず.+する(よ|ね)?$/],
+      ['scold', /だめ|ダメ|いけません|こら|やめなさい|静かにしなさい/],
+      ['request', /お願い(します)?$|ちょうだい$|静かにして/],
+      ['praise', /えらい|よくでき|さすが|がんばったね|上手だね|すごいね|すごい！|すごい!/]
+    ];
+    for (var ai = 0; ai < ACT_PATTERNS.length; ai++) {
+      if (ACT_PATTERNS[ai][1].test(body)) {
+        skel.act = ACT_PATTERNS[ai][0];
+        skel.predicate = { lemma: body, frame: ACT_PATTERNS[ai][0] };
+        skel.confidence = 0.9;
+        return skel;
+      }
     }
-    if (/ありがとう|えらい|よくでき|上手|すごい/.test(body) && !/すごい(です|だ)?$/.test(core)) {
-      skel.act = 'praise';
-      skel.predicate = { lemma: 'ほめる', frame: 'praise' };
-      skel.confidence = 0.8;
-      return skel;
+
+    /* subordinate clause: Xので/から/けど Y -> main clause Y,
+       X kept as reason/contrast modifier */
+    var sub = core.match(/^(.+?)(ので|から|けど|けれど|けれども)(.+)$/);
+    if (sub && findPredicate(sub[3])) {
+      var main = analyzeOne(sub[3] + (isQ ? '？' : ''), opts);
+      main.modifiers[sub[2] === 'けど' || sub[2].indexOf('けれど') === 0 ? 'contrast' : 'reason'] =
+        ref(sub[1], null);
+      main.surface = rawText;
+      return main;
+    }
+
+    /* epistemic / opinion suffixes wrap the inner proposition:
+       〜かもしれない possibility, 〜だろう probability,
+       〜と思う opinion. Strip only if the inside still parses. */
+    var SUFFIX_MOD = [
+      [/(かもしれない|かも)$/, 'possibility'],
+      [/(だろう|でしょう)$/, 'probability'],
+      [/(と思う|と思います|と思っている|と思ってる)$/, 'opinion']
+    ];
+    for (var si = 0; si < SUFFIX_MOD.length; si++) {
+      var sm = core.match(SUFFIX_MOD[si][0]);
+      if (sm) {
+        var inner = core.slice(0, core.length - sm[1].length);
+        if (findPredicate(inner)) {
+          var wrapped = analyzeOne(inner + (isQ ? '？' : ''), opts);
+          wrapped.modality = SUFFIX_MOD[si][1];
+          wrapped.surface = rawText;
+          return wrapped;
+        }
+      }
     }
 
     /* wh-question copula: Xって何？ / Xは何ですか */
@@ -291,6 +232,7 @@
           : (skel.roles.ARG0.id === 'speaker' || skel.roles.ARG0.id === 'addressee')
             ? 'identity' : 'definition';
         skel.confidence = 0.75;
+        if (skel.subtype === 'definition' && !isQ) skel.act = 'teach';
         if (isQ) skel.qtype = 'yesno';
         return skel;
       }
@@ -329,9 +271,13 @@
                  { text: prefix.slice(hi + 1), particle: null }];
     } else phrases = casePhrases(prefix);
     var topic = null;
+    var ADVERBS = ['もう','まだ','すぐ','ちょっと','とても','すごく','たくさん','少し',
+                   'いつも','よく','たまに','絶対','必ず','一緒に','早く','ゆっくり'];
     phrases.forEach(function (ph) {
       var t = ph.text.replace(/^(ところで|それで|じゃあ|あのね)/, '');
       if (!t) return;
+      if (ADVERBS.indexOf(t) >= 0 && !ph.particle) { skel.modifiers.manner = ref(t, null); return; }
+      if (t === '一緒' && ph.particle === 'に') { skel.modifiers.comitative = ref(t, 'に'); return; }
       if (TIME_WORDS.indexOf(t) >= 0 && (ph.particle === 'は' || ph.particle === 'に' || !ph.particle)) {
         skel.modifiers.time = ref(t, ph.particle); return;
       }
@@ -343,7 +289,7 @@
           else skel.modifiers.topic = topic;
           break;
         case 'が':
-          if (entry.frame === 'like' || entry.frame === 'dislike' || entry.frame === 'exist') {
+          if (entry.roles.ARG1 === 'が') {
             if (!skel.roles.ARG1) skel.roles.ARG1 = ref(t, 'が');
           } else if (!skel.roles.ARG0) skel.roles.ARG0 = ref(t, 'が');
           else if (!skel.roles.ARG1) skel.roles.ARG1 = ref(t, 'が');
@@ -352,7 +298,8 @@
           if (!skel.roles.ARG1) skel.roles.ARG1 = ref(t, 'を');
           break;
         case 'に':
-          if (NOUN_CLASS[t] === 'time') skel.modifiers.time = ref(t, 'に');
+          if (MASU_STEMS[t]) skel.modifiers.purpose = ref(t, 'に');
+          else if (NOUN_CLASS[t] === 'time') skel.modifiers.time = ref(t, 'に');
           else if (!skel.roles.ARG2) skel.roles.ARG2 = ref(t, 'に');
           else skel.modifiers.goal = ref(t, 'に');
           break;
@@ -371,9 +318,14 @@
         case 'で': {
           var cls = NOUN_CLASS[t];
           if (t === '自分') skel.modifiers.manner = ref(t, 'で');
-          else if (cls === 'instrument') skel.modifiers.instrument = ref(t, 'で');
-          else if (cls === 'cause') skel.modifiers.cause = ref(t, 'で');
-          else if (cls === 'place') skel.modifiers.place = ref(t, 'で');
+          else if (cls === 'instrument' || cls === 'thing' || cls === 'body' || cls === 'food')
+            skel.modifiers.instrument = ref(t, 'で');
+          else if (cls === 'cause' || cls === 'weather' || cls === 'emotion')
+            skel.modifiers.cause = ref(t, 'で');
+          else if (cls === 'place' || cls === 'event' || cls === 'school')
+            skel.modifiers.place = ref(t, 'で');
+          else if (cls === 'person' || cls === 'family')
+            skel.modifiers.comitative = ref(t, 'で');
           else {
             /* genuinely ambiguous で: place default + alternative */
             skel.modifiers.place = ref(t, 'で');
@@ -401,7 +353,20 @@
         skel.subtype = 'identity';
       else skel.subtype = 'definition';
     }
-    if (entry.frame === 'praise') skel.act = 'praise';
+    if (entry.frame === 'praise' && !isQ) skel.act = 'praise';
+    if (entry.frame === 'emotion' && !isQ) skel.act = 'emotion';
+    if (entry.frame === 'copula' && skel.subtype === 'definition' && !isQ) skel.act = 'teach';
+    if (skel.modality === 'volitional' && skel.act === 'assert' &&
+        (skel.polite || body.indexOf('一緒に') >= 0 || isQ)) skel.act = 'invitation';
+    if (form.act) skel.act = form.act;
+    if (/約束を守る/.test(body)) skel.act = 'promise';
+    if (skel.modality === 'potentialOrPassive') {
+      /* ichidan potential/passive share a surface: agent-に with
+         a topic and no を reads passive, otherwise potential */
+      skel.modality = (prefix.indexOf('に') >= 0 && prefix.indexOf('を') < 0 &&
+                       (prefix.indexOf('は') >= 0 || prefix.indexOf('が') >= 0))
+        ? 'passive' : 'potential';
+    }
 
     /* wh focus inside roles */
     ['ARG0','ARG1','ARG2'].forEach(function (r) {
@@ -457,8 +422,11 @@
   function formFor(entry, skel, style) {
     var polite = style && style.polite != null ? style.polite : !!skel.polite;
     var cands = entry.forms.filter(function (f) {
-      return f.tense === skel.tense && f.polarity === skel.polarity &&
-             (f.modality || null) === (skel.modality || null) &&
+      return (!f.act || f.act === skel.act) &&
+             f.tense === skel.tense && f.polarity === skel.polarity &&
+             ((f.modality || null) === (skel.modality || null) ||
+              (f.modality === 'potentialOrPassive' &&
+               (skel.modality === 'potential' || skel.modality === 'passive'))) &&
              (f.aspect || null) === (skel.aspect || null);
     });
     if (!cands.length) cands = entry.forms.filter(function (f) {
@@ -490,21 +458,28 @@
     if (!entry) return skel.surface || skel.predicate.lemma;
 
     var parts = [];
+    if (skel.modifiers.reason) parts.push(skel.modifiers.reason.text + 'ので');
+    if (skel.modifiers.contrast) parts.push(skel.modifiers.contrast.text + 'けど');
     if (skel.modifiers.time) parts.push(skel.modifiers.time.text + 'は');
     ['ARG0', 'ARG2', 'ARG1'].forEach(function (r) {
       var v = skel.roles[r];
       if (!v || v.zero) return;
-      var particle = entry.roles[r];
-      if (particle == null) particle = v.case || '';
+      var particle = v.case || entry.roles[r];
+      if (particle == null) particle = '';
       /* wh ARG1 of copula generated as 何ですか form below */
       parts.push(v.text + particle);
     });
-    ['place','instrument','cause','manner','comitative','source'].forEach(function (m) {
+    ['place','instrument','cause','comitative','source','purpose','manner'].forEach(function (m) {
       var v = skel.modifiers[m];
-      if (v && !v.zero) parts.push(v.text + (v.case || 'で'));
+      if (v && !v.zero) parts.push(v.text + (v.case || (m === 'manner' ? '' : 'で')));
     });
+    if (skel.modifiers.goal && !(skel.roles.ARG2 &&
+        skel.roles.ARG2.text === skel.modifiers.goal.text))
+      parts.push(skel.modifiers.goal.text + (skel.modifiers.goal.case || 'へ'));
     /* goal already emitted as ARG2 for go/come; avoid duplication */
-    var sentence = parts.join('') + formFor(entry, skel, style);
+    var suffix = { possibility: 'かもしれない', probability: 'だろう', opinion: 'と思う' }[skel.modality];
+    var formSkel = suffix ? Object.assign({}, skel, { modality: null }) : skel;
+    var sentence = parts.join('') + formFor(entry, formSkel, style) + (suffix || '');
     if (skel.act === 'question') sentence += '？';
     else if (style.particle) sentence += style.particle;
     else if (skel.finalParticle && style.keepParticle) sentence += skel.finalParticle;
@@ -580,11 +555,9 @@
     });
     var act = {
       speaker: speaker || 'user',
-      type: skel.act === 'question' ? 'question'
-          : skel.act === 'praise' ? 'praise'
-          : skel.act === 'scold' ? 'scold'
-          : skel.predicate.frame === 'copula' && skel.subtype === 'definition' ? 'teach'
-          : 'assert',
+      type: skel.act === 'assert' &&
+            skel.predicate.frame === 'copula' && skel.subtype === 'definition'
+          ? 'teach' : skel.act,
       text: skel.surface,
       entities: entities,
       skeleton: skel,
@@ -609,6 +582,6 @@
     canonical: canonical, repairQuestion: repairQuestion,
     learnFrom: learnFrom, registerFrame: registerFrame,
     learnWordClass: learnWordClass, toStateAct: toStateAct,
-    LEXICON: LEXICON, NOUN_CLASS: NOUN_CLASS,
+    LEXICON: LEXICON, NOUN_CLASS: NOUN_CLASS, ACTS: ACTS,
   };
 });

@@ -156,23 +156,15 @@
 </div>
 
 <script src="./parser.js"></script>
+<script src="./lexicon.js"></script>
 <script src="./skeleton.js"></script>
 <script>
 'use strict';
-var ACTS = {
-  assert:   { label:'主張',   en:'assert',   color:'#39ff7a', dim:'rgba(57,255,122,.12)' },
-  question: { label:'質問',   en:'question', color:'#2ee6e6', dim:'rgba(46,230,230,.12)' },
-  request:  { label:'依頼',   en:'request',  color:'#ffe94a', dim:'rgba(255,233,74,.10)' },
-  praise:   { label:'ほめ',   en:'praise',   color:'#ff4ae0', dim:'rgba(255,74,224,.12)' },
-  scold:    { label:'叱り',   en:'scold',    color:'#ff5252', dim:'rgba(255,82,82,.12)' },
-  teach:    { label:'教示',   en:'teach',    color:'#b78bff', dim:'rgba(183,139,255,.14)' },
-  greeting: { label:'挨拶',   en:'greeting', color:'#ffb04a', dim:'rgba(255,176,74,.12)' },
-  unknown:  { label:'未知',   en:'unknown',  color:'#9aa8a0', dim:'rgba(154,168,160,.12)' }
-};
+var ACTS = window.PicoLexicon.ACTS;
 var ROLE_LABEL = { ARG0:'ARG0 主体', ARG1:'ARG1 対象', ARG2:'ARG2 相手・着点' };
 var MOD_LABEL = {
   time:'時間', place:'場所', instrument:'道具', cause:'原因',
-  manner:'様態', comitative:'相手', source:'起点', goal:'着点'
+  manner:'様態', comitative:'相手', source:'起点', goal:'着点', purpose:'目的', reason:'理由', contrast:'逆接'
 };
 var EXAMPLES = [
   'あなたは、ハンバーグしってる？',
@@ -185,7 +177,11 @@ var EXAMPLES = [
   '自分で作るの？それともお店？',
   '静かにして',
   'だめだよ、それは違う',
-  '京都に行きたい'
+  '京都に行きたい',
+  'ありがとう',
+  '一緒にご飯を食べませんか',
+  '明日は雨が降るかもしれない',
+  '頭が痛いので休みたい'
 ];
 
 function esc(s){

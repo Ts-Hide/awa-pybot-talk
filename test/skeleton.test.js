@@ -140,4 +140,86 @@ eq(act.type, 'teach', 'definition projects to teach');
 eq(act.definition.word, 'ゾルトラーク', 'definition projected');
 ok(act.edges.length === 1 && act.edges[0].relation === 'copula', 'graph edge projected');
 
+
+/* --- preset lexicon expansion: acts / conjugation / frames / nouns --- */
+const Lex = require('../lexicon.js');
+eq(Object.keys(Lex.ACTS).length, 16, '15 acts + unknown preset');
+ok(K.LEXICON.length >= 200, 'predicate frames >=200 entries: ' + K.LEXICON.length);
+ok(Object.keys(K.NOUN_CLASS).length >= 300, 'seed nouns >=300: ' + Object.keys(K.NOUN_CLASS).length);
+
+/* acts */
+[['こんにちは','greeting'],['ありがとう','thanks'],['ごめんなさい','apology'],
+ ['うん','ack'],['またね','farewell'],['よろしくお願いします','greeting'],
+ ['約束を守るよ','promise'],['一緒にご飯を食べませんか','invitation'],
+ ['手伝いましょうか','offer'],['言葉を教えてください','request'],
+ ['私は嬉しい','emotion'],['ゾルトラークは魔法だよ','teach'],
+ ['すごいね','praise'],['だめだよ','scold'],['今日は暑い','assert'],
+ ['何を食べた？','question']].forEach(function (pair) {
+  eq(K.analyze(pair[0])[0].act, pair[1], 'act ' + pair[0]);
+});
+
+/* conjugation rules (generated, not per-verb) */
+s = rt('京都に行きたい'); eq(s.modality, 'desire', 'desire tai (was unknown)');
+eq(s.roles.ARG2.text, '京都', 'desire goal');
+s = rt('コーヒーを飲みたい'); eq(s.modality, 'desire', 'desire drink');
+s = rt('本を読んでいる'); eq(s.aspect, 'progressive', 'teiru progressive');
+s = rt('名前を忘れてしまった'); eq(s.aspect, 'completive', 'teshimau');
+s = rt('洗濯物を干しておいた'); eq(s.aspect, 'preparative', 'teoku');
+s = rt('買い物に行ってくる'); eq(s.aspect, 'teKuru', 'tekuru');
+s = rt('写真を撮ってもいい？'); eq(s.modality, 'permission', 'temoii permission');
+s = rt('医者に行ったほうがいい'); eq(s.modality, 'advice', 'tahougaii advice');
+s = rt('もう帰らなければいけない'); eq(s.modality, 'obligation', 'nakereba obligation');
+s = rt('明日は雨が降るかもしれない'); eq(s.modality, 'possibility', 'kamoshirenai');
+s = rt('明日は雨が降ると思う'); eq(s.modality, 'opinion', 'to omou');
+s = rt('週末に映画を見に行こう'); eq(s.modality, 'volitional', 'volitional');
+eq(s.modifiers.purpose.text, '見', 'purpose masu-stem ni');
+s = rt('魚が猫に食べられた'); eq(s.modality, 'passive', 'ichidan passive by agent ni');
+s = rt('私は魚が食べられる'); eq(s.modality, 'potential', 'ichidan potential by ga object');
+s = rt('漢字が読める'); eq(s.modality, 'potential', 'godan potential');
+s = rt('頭が痛いので休みたい'); eq(s.modifiers.reason.text, '頭が痛い', 'reason clause');
+eq(s.modality, 'desire', 'main clause after node');
+
+/* expanded frames round-trip */
+['朝ごはんを食べた','駅で友達に会った','電車に乗って会社に行く','昨日は早く寝た',
+ '今日は早く起きた','ピアノを練習している','手紙を書いた','部屋を掃除した',
+ 'お金を払った','新しい靴を買いたい','お腹が痛い','薬を飲んだ',
+ '子供が公園で遊んでいる','犬が走っている','鳥が鳴いている','花が咲いた',
+ '母に電話した','父は会社で働いている','妹は学校に行った','兄は車を運転できる',
+ '日本語を勉強しています','漢字が難しい','今日は暑いですね','この本は面白い',
+ 'その映画は悲しかった','スマホで調べた','みんなで歌った','先生に質問した',
+ '友達に本を貸した','母から手紙をもらった','明日早く起きる','来週旅行する',
+ '歌を歌うのが好き','ピアノが上手だ','納豆が苦手だ','水が欲しい',
+ '部屋が広い','値段が高い','駅が近い','仕事が忙しい'].forEach(function (t) { rt(t); });
+
+/* noun classes disambiguate de/ni */
+s = K.analyze('スマホで調べた')[0];
+eq(s.modifiers.instrument.text, 'スマホ', 'thing de = instrument');
+s = K.analyze('公園で遊んだ')[0];
+eq(s.modifiers.place.text, '公園', 'place de = place');
+s = K.analyze('風邪で休んだ')[0];
+eq(s.modifiers.cause.text, '風邪', 'cause de = cause');
+eq(K.NOUN_CLASS['ハンバーグ'], 'food', 'noun class food');
+eq(K.NOUN_CLASS['京都'], 'place', 'noun class place');
+eq(K.NOUN_CLASS['友達'], 'person', 'noun class person');
+
+/* everyday coverage set: no needsRepair */
+const everyday = ['おはようございます','ありがとう','ごめんなさい','またね','よろしくお願いします',
+'今日はいい天気だね','明日は雨が降るかもしれない','京都に行きたい','週末に映画を見に行こう',
+'朝ごはんを食べた？','コーヒーを飲みたい','駅で友達に会った','電車に乗って会社に行く',
+'仕事が忙しい','昨日は早く寝た','今日は早く起きた','音楽を聴くのが好き','ピアノを練習している',
+'本を読んでいます','手紙を書いた','電話をかけてください','写真を撮ってもいい？',
+'部屋を掃除した','洗濯物を干してしまった','買い物に行ってくる','お金を払った',
+'新しい靴を買いたい','この本は面白い','その映画は悲しかった','今日は暑いですね',
+'お腹が痛い','頭が痛いので休みたい','医者に行ったほうがいい','薬を飲んだ',
+'子供が公園で遊んでいる','犬が走っている','鳥が鳴いている','花が咲いた',
+'母に電話した','父は会社で働いている','妹は学校に行った','兄は車を運転できる',
+'日本語を勉強しています','漢字が難しい','言葉を教えてください','名前を忘れてしまった',
+'約束を守るよ','一緒にご飯を食べませんか','手伝いましょうか','すごいね、よくできたね',
+'静かにしてください','もう帰らなければいけない'];
+const covered = everyday.filter(function (t) {
+  return K.analyze(t).every(function (x) { return !x.needsRepair && x.predicate.frame !== 'unknown'; });
+}).length;
+console.log('everyday coverage: ' + covered + '/' + everyday.length);
+ok(covered / everyday.length >= 0.95, 'everyday coverage >=95%');
+
 console.log('skeleton.test.js: ' + n + ' assertions passed');
