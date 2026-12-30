@@ -317,7 +317,9 @@
     ['着替える','changeClothes','I','i'],['想像する','imagine','T','s'],['付ける','attach','TG','i'],
     ['受ける','receive','T','i'],['診る','examine','T','i'],['弾く','playInstrument','T','g'],
     ['提出する','submit','TG','s'],['発表する','announce','T','s'],
-    ['通う','commute','G','g'],['出張する','businessTrip','G','s']
+    ['通う','commute','G','g'],['出張する','businessTrip','G','s'],
+    ['飛ばす','launch','T','g'],['修理する','repair','T','s'],
+    ['釣る','fish','T','g'],['温める','warm','T','i'],['晴れる','clearUp','I','i']
   ];
   /* adjectives: [lemma, frame, rolesCode, 'i'|'na'] */
   var ADJECTIVES = [

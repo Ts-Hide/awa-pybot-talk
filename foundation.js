@@ -252,6 +252,7 @@
   }
   function cleanDefinitionText(def) {
     return String(def || '').trim().replace(/^[…\s]+/, '')
+      .replace(/(た|だ)、(?=[^、]{1,6}$)/, '$1')
       .replace(/[。…]+$/, '').trim();
   }
   /* 好みカテゴリ（次課題）: likes は文字列のまま保持し、カテゴリは
@@ -2236,6 +2237,27 @@
             return { kind: 'unknown-answer', wh: 'situational',
                      entity: (mainSkel.modifiers.time
                        ? mainSkel.modifiers.time.text + 'の天気' : '天気') };
+          /* 天気動詞yesno（明日は晴れますか）: コピュラ誤読で
+             「晴れますは」と名指ししない。 */
+          if (mainSkel.qtype === 'yesno' &&
+              /(晴れ|曇り|雨が降|雪が降|天気)/.test(text))
+            return { kind: 'unknown-answer', wh: 'situational',
+                     entity: (mainSkel.modifiers.time
+                       ? mainSkel.modifiers.time.text + 'の天気' : '天気') };
+          /* 自分（ピコ）への性質質問は状況不明にしない:
+             あなたは明日忙しいですか -> 自己状態で答える。 */
+          if (mainSkel.qtype === 'yesno' && mainSkel.roles.ARG0 &&
+              /^(あなた|ピコ|ぼく|僕)$/.test(mainSkel.roles.ARG0.text) &&
+              /(忙しい|元気|疲れ|眠い|暇|ひま)/.test(text))
+            return { kind: 'self-state-answer' };
+          /* 物への意見性質（この本は面白いですか）: 読んでいない
+             ことを名指しし、相手の感想を聞く。 */
+          if (mainSkel.qtype === 'yesno' &&
+              /(面白い|おもしろい|つまらない|美味しい|おいしい)/.test(text) &&
+              mainSkel.roles.ARG0 && !mainSkel.roles.ARG0.zero &&
+              !/^(私|わたし|あなた|彼|彼女)$/.test(mainSkel.roles.ARG0.text))
+            return { kind: 'unknown-answer', wh: 'opinion',
+                     entity: mainSkel.roles.ARG0.text };
           if (mainSkel.qtype === 'yesno' &&
               /(寒い|暑い|近い|遠い|高い|安い|美味しい|おいしい|甘い|辛い|大きい|小さい|新しい|古い|忙しい|静か|にぎやか)/.test(text))
             return { kind: 'unknown-answer', wh: 'situational',
@@ -2272,6 +2294,12 @@
             for (var qi = 0; qi < keys.length; qi++) {
               var qe = keys[qi];
               if (['私', 'あなた', 'ぼく', '僕'].indexOf(qe) >= 0) continue;
+              /* yesno質問では時間語を想起材料にしない
+                 （明日は晴れますか→彼は明日来ますか、の誤想起防止）。
+                 wh場所質問（昨日どこへ行った？）では材料にする。 */
+              if (mainSkel.qtype === 'yesno' &&
+                  ['今日', '明日', '昨日', '今', '今夜', '朝', '夜', '彼', '彼女'].indexOf(qe) >= 0)
+                continue;
               var qFactKey = findFactKey(state, qe);
               if (qFactKey)
                 return { kind: 'recall-answer', entity: qFactKey,
@@ -2326,7 +2354,10 @@
               /(ですか|ますか|？|\?|どう)/.test(text))
             return { kind: 'self-state-answer' };
           if (/(できますか|できる\?|話せますか|分かりますか|わかりますか|知っていますか)/.test(text) &&
-              !/覚えて/.test(text))
+              !/覚えて/.test(text) &&
+              !(mainSkel.roles.ARG0 && !mainSkel.roles.ARG0.zero &&
+                /^(彼|彼女|先生|友達|母|父|兄|姉|弟|妹|子供)$/
+                  .test(mainSkel.roles.ARG0.text)))
             return { kind: 'capability-answer' };
           if (/(どう思いますか|どう思う|どうですか|いかがですか|どうだった|どうでしたか)/.test(text))
             return { kind: 'opinion-answer',
@@ -2340,6 +2371,29 @@
           }
           if (/(よろしいですか|でいいですか|で大丈夫ですか|でよろしいでしょうか)/.test(text))
             return { kind: 'confirm-yes' };
+          /* 開閉状態は存在不明にしない（この店は開いていますか）。 */
+          if (/(開いて|閉まって|空いて)いますか|開いてる|閉まってる/.test(text))
+            return { kind: 'unknown-answer', wh: 'open',
+                     entity: safeEntityOf(state, text, skeletons, entities) };
+          /* 第三者の行為・能力yesno: 材料が無ければ誰の何が
+             分からないか名指しする（彼は明日来ますか /
+             彼女はピアノを弾けますか）。想起材料があれば上の
+             経路が先に答える。 */
+          if (mainSkel.qtype === 'yesno' && mainSkel.roles.ARG0 &&
+              !mainSkel.roles.ARG0.zero &&
+              (mainSkel.roles.ARG0.class === 'person' ||
+               /^(彼|彼女|先生|友達|母|父|兄|姉|弟|妹|子供)$/
+                 .test(mainSkel.roles.ARG0.text)) &&
+              mainSkel.predicate.frame !== 'copula')
+            return { kind: 'unknown-answer', wh: 'third-action',
+                     subject: mainSkel.roles.ARG0.text,
+                     lemma: mainSkel.predicate.lemma,
+                     time: mainSkel.modifiers.time
+                       ? mainSkel.modifiers.time.text : null };
+          /* 経路の可能（駅まで歩いて行けますか）: 距離不明を名指し。 */
+          if (/(歩いて|走って|自転車で).*(行けますか|行ける|着けますか)/.test(text))
+            return { kind: 'unknown-answer', wh: 'route',
+                     entity: safeEntityOf(state, text, skeletons, entities) };
           if (mainSkel.predicate.frame === 'exist' ||
               /(ありますか|いますか|空いて|開いて|閉まって)/.test(text))
             return { kind: 'unknown-answer', wh: 'exist' };
@@ -2820,6 +2874,21 @@
                     ? 'が' + plan.property + 'かどうか' : '') +
                   'は、ぼくには分からないなあ。そっちはどう？'
                 : 'うーん、ぼくには分からないなあ。そっちはどう？';
+            if (plan.wh === 'opinion')
+              return (plan.entity ? '「' + plan.entity + '」は' : 'それは') +
+                'ぼくはまだ触れてないから分からないなあ。そっちはどうだった？';
+            if (plan.wh === 'open')
+              return (plan.entity ? plan.entity + 'が' : '') +
+                '今開いているかどうかは分からないなあ。営業時間を確かめてみてくれる？';
+            if (plan.wh === 'third-action')
+              return plan.subject + 'が' +
+                (plan.time ? plan.time : '') +
+                (plan.lemma ? '「' + plan.lemma + '」かどうか' : 'どうするか') +
+                'は、まだ聞いてなかったなあ。教えてくれる？';
+            if (plan.wh === 'route')
+              return '距離が分からないから何とも言えないなあ。' +
+                (plan.entity ? plan.entity.replace(/(まで|ま)$/, '') + 'まで、' : '') +
+                'どれくらいかかるか教えてくれる？';
             if (plan.wh === 'exist')
               return 'ごめん、そこにあるかどうかは分からないなあ。確認してみてくれる？';
             if (plan.wh === 'wh')

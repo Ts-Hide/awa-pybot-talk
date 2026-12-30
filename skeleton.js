@@ -673,7 +673,7 @@
             skel.modifiers.manner = ref(t, 'に');
           else if (MASU_STEMS[t]) skel.modifiers.purpose = ref(t, 'に');
           else if (NOUN_CLASS[t] === 'time' ||
-                   /(誕生日|記念日|休日|祝日)$/.test(t))
+                   /(誕生日|記念日|休日|祝日|の前|の後)$/.test(t))
             skel.modifiers.time = ref(t, 'に');
           else if (!skel.roles.ARG2) skel.roles.ARG2 = ref(t, 'に');
           else skel.modifiers.goal = ref(t, 'に');
@@ -747,7 +747,25 @@
        「母が作った料理を妹が食べました」(本節ARG0=妹)
        「彼は友達が作ったケーキを食べた」(ARG1=友達が作ったケーキ)
        「母が作った料理が美味しい」(連体修飾つき主語) */
-    var relObj = prefix.match(
+    /* 二重入れ子連体つき主語:
+       「祖母が編んだ帽子をかぶった子供が公園で遊んだ」
+       「母が作った料理を食べた弟が笑った」
+       内側の目的語を本節ARG1にせず、修飾節ごとARG0として保持。 */
+    var relDouble = prefix.match(
+      /^(.+?が.+?を.+?(?:た|だ))([^はがをにでへとも]{1,10})(が|は)(.*)$/);
+    var relDoubleDone = false;
+    if (relDouble && entry.roles.ARG0 &&
+        !/(昨日|今日|明日|先週|来週)$/.test(relDouble[2])) {
+      var relDoubleHead = relDouble[1] + relDouble[2];
+      skel.roles.ARG0 = ref(relDoubleHead, relDouble[3]);
+      skel.roles.ARG0.relative = relDouble[1];
+      if (skel.roles.ARG1 && relDoubleHead.indexOf(skel.roles.ARG1.text) >= 0)
+        delete skel.roles.ARG1;
+      if (skel.roles.ARG2 && relDoubleHead.indexOf(skel.roles.ARG2.text) >= 0)
+        delete skel.roles.ARG2;
+      relDoubleDone = true;
+    }
+    var relObj = relDoubleDone ? null : prefix.match(
       /^(?:([^はがをにでへとも]{1,8})は)?(.{1,8}?が(?:昨日|今日|先週|先月)?[^はがをにでへとも]{1,8}?(?:た|だ))([^はがをにでへとも]{1,10})を(?:([^はがをにでへとも]{1,8})(が|は))?$/);
     if (relObj) {
       skel.roles.ARG1 = ref(relObj[2] + relObj[3], 'を');

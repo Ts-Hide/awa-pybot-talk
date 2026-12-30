@@ -144,7 +144,7 @@
 
 --- ターン 18/25 ---
 サクラ: 明日は晴れるかな
-［投票］RuleActJudge=question(0.75) / PredicateJudge=copula(0.75) / SlotJudge=filled(0.80) / AnswerJudge=unaddressed(0.60) / RuleTopicJudge=明日(time)(0.70) / RepairJudge=ok(0.80)
+［投票］RuleActJudge=question(0.70) / PredicateJudge=clearUp(0.70) / SlotJudge=sparse(0.80) / AnswerJudge=unaddressed(0.60) / RuleTopicJudge=unknown(0.30) / RepairJudge=ok(0.80)
 ［結合］act=question margin=null(単独投票) disagree=false ambiguous=false
 ピコ: そうかもね。それで？
 ［plan］speculation-receive ［effects］[{"type":"judge-injected","act":"question","repair":false,"ambiguous":false},{"type":"obligation-unaddressed","id":32,"streak":1},{"type":"obligation-added","expects":"free"}]

@@ -119,6 +119,35 @@ const UNSEEN2 = [
   ['母が作った料理が美味しい','assert','taste','母が作った料理',null,null,{}],
 ];
 
+/* Unseen expansion 3: written/labelled before running this loop.
+   Includes double-nested relative subjects. */
+const UNSEEN3 = [
+  ['祖母が編んだ帽子をかぶった子供が公園で遊んだ','assert','play','祖母が編んだ帽子をかぶった子供',null,null,{place:'公園'}],
+  ['母が作った料理を食べた弟が笑った','assert','laugh','母が作った料理を食べた弟',null,null,{}],
+  ['先生が書いた本を読んだ学生が質問した','assert','ask','先生が書いた本を読んだ学生',null,null,{}],
+  ['彼女は駅の近くで新しい傘を買った','assert','buy','彼女','新しい傘',null,{place:'駅の近く'}],
+  ['彼は朝ご飯の前に新聞を読んだ','assert','read','彼','新聞',null,{time:'朝ご飯の前'}],
+  ['私は友達の家でケーキを食べた','assert','eat','私','ケーキ',null,{place:'友達の家'}],
+  ['子供たちは庭でシャボン玉を飛ばした','assert','launch','子供たち','シャボン玉',null,{place:'庭'}],
+  ['彼は図書館で借りた本を返した','assert','returnThing','彼','借りた本',null,{place:'図書館'}],
+  ['彼女は母の誕生日に花を贈った','assert','gift','彼女','花',null,{time:'母の誕生日'}],
+  ['私は来月大阪へ出張する','assert','businessTrip','私',null,'大阪',{time:'来月'}],
+  ['彼は毎週金曜日にジムへ通っている','assert','commute','彼',null,'ジム',{time:'金曜日'}],
+  ['彼女は駅で電車を降りた','assert','descend','彼女','電車',null,{place:'駅'}],
+  ['私は部屋の窓を閉めた','assert','close','私','部屋の窓',null,{}],
+  ['彼は友達と一緒に山へ登った','assert','climb','彼',null,'山',{comitative:'友達'}],
+  ['彼女は新しい仕事を始めた','assert','start','彼女','新しい仕事',null,{}],
+  ['私は昨日歯医者へ行った','assert','go','私',null,'歯医者',{time:'昨日'}],
+  ['彼は弟の自転車を修理した','assert','repair','彼','弟の自転車',null,{}],
+  ['彼女は公園のベンチに座った','assert','sit','彼女',null,'公園のベンチ',{}],
+  ['彼は会社から家へ帰った','assert','return','彼',null,'家',{source:'会社'}],
+  ['彼女は先生の話を聞いた','assert','hear','彼女','先生の話',null,{}],
+  ['私は友達に誕生日プレゼントを渡した','assert','hand','私','誕生日プレゼント','友達',{}],
+  ['彼は海で魚を釣った','assert','fish','彼','魚',null,{place:'海'}],
+  ['彼女は台所でスープを温めた','assert','warm','彼女','スープ',null,{place:'台所'}],
+  ['私は朝早く起きて散歩した','assert','stroll','私',null,null,{}],
+];
+
 let pass = 0, fail = 0;
 const stats = {};
 function check(field, got, want, text) {
@@ -127,7 +156,7 @@ function check(field, got, want, text) {
   if (got === want) { stats[field].ok++; pass++; }
   else { fail++; console.log(`MISS ${field} 「${text}」 got=${got} want=${want}`); }
 }
-const SETS = [['seen', SAMPLE], ['unseen', UNSEEN], ['unseen2', UNSEEN2]];
+const SETS = [['seen', SAMPLE], ['unseen', UNSEEN], ['unseen2', UNSEEN2], ['unseen3', UNSEEN3]];
 const setStats = {};
 for (const [setName, set] of SETS)
 for (const [text, act, frame, a0, a1, a2, mods] of set) {
@@ -146,7 +175,7 @@ for (const [text, act, frame, a0, a1, a2, mods] of set) {
   setStats[setName].ok += pass - beforePass;
   setStats[setName].total += (pass - beforePass) + (fail - beforeFail);
 }
-console.log('slot sample:', SAMPLE.length, 'seen +', UNSEEN.length, 'unseen +', UNSEEN2.length, 'unseen2 sentences');
+console.log('slot sample:', SAMPLE.length, 'seen +', UNSEEN.length, 'unseen +', UNSEEN2.length, 'unseen2 +', UNSEEN3.length, 'unseen3 sentences');
 for (const [name, v] of Object.entries(setStats))
   console.log(`  ${name}: ${v.ok}/${v.total} (${(100 * v.ok / v.total).toFixed(1)}%)`);
 for (const [k, v] of Object.entries(stats))

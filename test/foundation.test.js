@@ -726,4 +726,30 @@ ok(r.text.indexOf('そっちが好き') >= 0 || r.text.indexOf('タロウさん�
    'like yesno acknowledges partner like: ' + r.text);
 
 
+/* --- unknown remaining safe subset / double nested --- */
+var c45 = F.createController(); c45.greeting();
+r = c45.userTurn('明日は晴れますか？');
+ok(r.plan.wh === 'situational' && r.text.indexOf('明日の天気') >= 0,
+   'weather verb situational: ' + r.text);
+r = c45.userTurn('彼は明日来ますか？');
+ok(r.plan.wh === 'third-action' && r.text.indexOf('彼が明日') >= 0,
+   'third person action named: ' + r.text);
+r = c45.userTurn('この本は面白いですか？');
+ok(r.plan.wh === 'opinion' && r.text.indexOf('この本') >= 0,
+   'opinion property named: ' + r.text);
+r = c45.userTurn('この店は開いていますか？');
+ok(r.plan.wh === 'open' && r.text.indexOf('開いているかどうか') >= 0,
+   'open state not existence: ' + r.text);
+r = c45.userTurn('駅まで歩いて行けますか？');
+ok(r.plan.wh === 'route' && r.text.indexOf('駅ままで') < 0,
+   'route potential named: ' + r.text);
+r = c45.userTurn('彼は日本語を話せますか？');
+ok(r.plan.wh === 'third-action', 'third person ability not capability: ' + r.text);
+r = c45.userTurn('あなたは明日忙しいですか？');
+eq(r.plan.kind, 'self-state-answer', 'addressee busy is self state');
+r = c45.userTurn('祖母が編んだ帽子をかぶった子供が公園で遊んだ');
+ok(r.text.indexOf('祖母が編んだ帽子をかぶった子供が公園で遊んだ') >= 0,
+   'double nested relative echo intact: ' + r.text);
+
+
 console.log('foundation.test.js: ' + n + ' assertions passed');
