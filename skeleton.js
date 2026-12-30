@@ -148,8 +148,19 @@
   var DEMONSTRATIVES = ['これ','それ','あれ','ここ','そこ','あそこ','こちら','そちら',
     'あちら','この','その','あの','私','ぼく','僕','あなた','きみ','君','彼','彼女',
     'みんな','自分','今日','明日','昨日','今','朝','夜','昼'];
+  /* 疑問詞が補部にある文は定義教示ではなく質問
+     （「モチって何」「Xとは何ですか」を facts に学習しない）。
+     か／？が無くても疑問詞補部だけで質問として扱う。 */
+  var WH_WORDS = ['何', 'なに', '誰', 'だれ', 'どこ', 'いつ', 'なぜ',
+                  'どうして', 'どう', 'いくつ'];
+  function isWhComplement(complement) {
+    if (!complement) return false;
+    var c = String(complement).replace(/(です|だ|である|ですか|だか)[？?]?$/, '');
+    return WH_WORDS.indexOf(c) >= 0;
+  }
   function isDefinitionTopic(topic, complement) {
     if (!topic || !complement) return false;
+    if (isWhComplement(complement)) return false;
     if (NOUN_CLASS[topic]) return false;
     if (DEMONSTRATIVES.indexOf(topic) >= 0) return false;
     if (topic.indexOf('の') >= 0) return false; /* specific/possessive */
@@ -373,9 +384,12 @@
       }
     }
 
-    /* wh-question copula: Xって何？ / Xは何ですか */
-    var whCop = core.match(/^(.+?)(って|は|が)(何|なに|誰|だれ|どこ|いつ)(です|だ)?$/);
-    if (whCop && isQ) {
+    /* wh-question copula: Xって何？ / Xは何ですか。
+       か／？が無くても（モチって何）疑問詞補部は質問であり、
+       定義教示ではない。 */
+    var whCop = core.match(/^(.+?)(って|とは|は|が)(何|なに|誰|だれ|どこ|いつ)(です|だ)?$/);
+    if (whCop) {
+      skel.act = 'question';
       skel.qtype = 'wh'; skel.focus = 'ARG1';
       skel.predicate = { lemma: 'だ', frame: 'copula' };
       skel.roles.ARG0 = ref(whCop[1], 'は');
@@ -390,7 +404,8 @@
        casual って teaches only for unknown topics. */
     var defM = core.match(/^(.+?)(というのは|とは|って)(.+)$/);
     var wholePred = defM ? findPredicate(core) : null;
-    if (defM && !isQ && (!wholePred || wholePred.entry.frame === 'copula')) {
+    if (defM && !isQ && !isWhComplement(defM[3]) &&
+        (!wholePred || wholePred.entry.frame === 'copula')) {
       var comp = defM[3].replace(/(だ|です|である)$/, '');
       var compPred = findPredicate(defM[3]);
       if (comp && (!compPred || compPred.entry.frame === 'copula')) {
@@ -855,8 +870,10 @@
   /* learning: a definition skeleton teaches a word; a taught verb
      frame can be registered into the shared pattern table. */
   function learnFrom(skel) {
-    if (skel.predicate.frame === 'copula' && skel.subtype === 'definition' &&
-        skel.roles.ARG0 && skel.roles.ARG1) {
+    if (skel.act !== 'question' &&
+        skel.predicate.frame === 'copula' && skel.subtype === 'definition' &&
+        skel.roles.ARG0 && skel.roles.ARG1 &&
+        !isWhComplement(skel.roles.ARG1.text)) {
       return { word: skel.roles.ARG0.text, definition: skel.roles.ARG1.text,
                frame: 'copula' };
     }

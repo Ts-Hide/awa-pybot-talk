@@ -62,7 +62,7 @@
       /* 義務優先: 義務への答えとして読めるなら、その act が正解。
          「咲琴と申します」は名前義務の下では名前の答え。 */
       if (ctx && ctx.pending) {
-        var interp = Foundation.interpretObligationAnswer(ctx.pending, text);
+        var interp = Foundation.interpretObligationAnswer(ctx.pending, text, null, ctx.context);
         if (interp)
           return { judge: this.name, label: interp.skeleton.act,
             confidence: interp.confidence, alternatives: [],
@@ -102,7 +102,7 @@
       var pending = ctx && ctx.pending;
       if (!pending) return { judge: this.name, label: 'no-obligation',
         confidence: 0.5, alternatives: [], detail: '未完の義務なし' };
-      var v = Foundation.validateAnswer(pending, skeletonsOf(text), text);
+      var v = Foundation.validateAnswer(pending, skeletonsOf(text), text, ctx && ctx.context);
       return { judge: this.name, label: v ? v.verdict : 'unaddressed',
         confidence: v && v.confidence ? v.confidence
           : v && v.verdict === 'match' ? 0.9 : 0.6,
@@ -128,7 +128,7 @@
     judge: function (text, ctx) {
       /* 義務への答えとして読める発話は「読めていない」ではない */
       var interp = ctx && ctx.pending
-        ? Foundation.interpretObligationAnswer(ctx.pending, text) : null;
+        ? Foundation.interpretObligationAnswer(ctx.pending, text, null, ctx.context) : null;
       if (interp && interp.confidence >= 0.85)
         return { judge: this.name, label: 'ok', confidence: 0.85,
           alternatives: [], detail: '義務への答えとして解釈可能' };
@@ -219,6 +219,11 @@
         if (ctx.pending === undefined && ctx.controller &&
             ctx.controller.pending)
           ctx = Object.assign({}, ctx, { pending: ctx.controller.pending() });
+        /* 名前文脈（既知の名前・ペット文脈）は foundation が正本 */
+        if (ctx.context === undefined && ctx.controller &&
+            ctx.controller.state && Foundation.obligationContext)
+          ctx = Object.assign({}, ctx,
+            { context: Foundation.obligationContext(ctx.controller.state()) });
         return Promise.all(judges.map(function (j) {
           return Promise.resolve()
             .then(function () { return j.judge(text, ctx); })
@@ -245,7 +250,7 @@
           /* 義務優先の解釈が通れば、そのカードが結合結果になる。
              投票の不一致・修復信号より、義務への答えが先に立つ。 */
           var interp = ctx.pending
-            ? Foundation.interpretObligationAnswer(ctx.pending, text) : null;
+            ? Foundation.interpretObligationAnswer(ctx.pending, text, null, ctx.context) : null;
           if (interp) {
             card = JSON.parse(JSON.stringify(interp.skeleton));
             combined.act = card.act;

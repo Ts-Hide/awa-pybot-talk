@@ -203,4 +203,68 @@ eq(S.analyze('今度お茶でもどうですか')[0].act, 'invitation',
 eq(S.analyze('明日写真を見せてあげるね')[0].act, 'promise',
    'skeleton promise surface form');
 
+/* --- PERSONA_RALLIES 上位3件 --- */
+/* 1. 質問形の定義を学習しない */
+var c9 = F.createController();
+c9.greeting(); c9.userTurn('タクヤです'); c9.userTurn('仕事の話をしましょう');
+c9.userTurn('ブラックバスとは、淡水に住む肉食の魚です');
+eq(c9.view().facts['ブラックバス'], '淡水に住む肉食の魚', 'definition learned');
+r = c9.userTurn('覚えていますか。ブラックバスとは何ですか');
+eq(r.plan.kind, 'recall-fact', 'recall question answered from facts');
+ok(!Object.keys(c9.view().facts).some(function (k) {
+  return k.indexOf('覚えていますか') >= 0;
+}), 'question form not learned as fact: ' + JSON.stringify(c9.view().facts));
+eq(S.analyze('モチって何')[0].act, 'question', 'wh complement is question, not teach');
+var c9b = F.createController();
+c9b.greeting(); c9b.userTurn('サクラです');
+r = c9b.userTurn('モチって何');
+ok(!c9b.view().facts['モチ'], 'モチって何 not learned as definition');
+
+/* 2. 名前義務優先と所有者区別 */
+var c10 = F.createController();
+c10.greeting();
+r = c10.userTurn('サクラです。よろしくね');
+eq(r.plan.kind, 'name-learned', 'greeting tail does not cover name');
+eq(c10.view().userName, 'サクラ', 'name with greeting learned');
+ok(!c10.view().obligations.some(function (o) { return o.expects === 'name'; }),
+   'name obligation discharged');
+var c11 = F.createController();
+c11.greeting();
+r = c11.userTurn('あの、名前…ミオ');
+eq(c11.view().userName, 'ミオ', 'fragment name learned');
+var c12 = F.createController();
+c12.greeting();
+c12.userTurn('ありがとう');
+eq(c12.view().userName, null, 'thanks is not a name');
+c12.userTurn('サクラです。よろしくね');
+c12.userTurn('今日は天気の話をしよう');
+c12.userTurn('話は変わるけど、猫を飼い始めた');
+c12.userTurn('名前はモチ');
+eq(c12.view().userName, 'サクラ', 'cat name does not overwrite user name');
+c12.userTurn('猫の名前はモチ');
+eq(c12.view().userName, 'サクラ', 'possessive cat name is not user name');
+
+/* 3. 話題 push 条件と戻り */
+eq(c12.view().topicStack.map(function (t) { return t.topic; }).join('→'),
+   '天気→猫→モチ', 'explicit marker jump pushed; cat name is subtopic');
+r = c12.userTurn('ところで、昨日のカレー美味しかった');
+eq(c12.view().lastTopic, 'カレー', 'ところで jump pushes extracted topic');
+r = c12.userTurn('あ、天気の話に戻ろう');
+eq(r.plan.kind, 'topic-return', 'named return works');
+eq(c12.view().lastTopic, '天気', 'returned to weather');
+r = c12.userTurn('そういえば来月、沖縄に行くの');
+eq(c12.view().lastTopic, '沖縄', 'そういえば jump pushed');
+r = c12.userTurn('沖縄の話に戻るけど、飛行機予約した');
+eq(r.plan.kind, 'topic-return', 'return to current named topic');
+eq(c12.view().lastTopic, '沖縄', 'still on Okinawa');
+var c13 = F.createController();
+c13.greeting(); c13.userTurn('あの、名前…ミオ');
+r = c13.userTurn('えっと、旅行の話…かな');
+eq(c13.view().lastTopic, '旅行', 'fragment keyword extracted as topic');
+r = c13.userTurn('あ、違う、病院じゃなくて…整体');
+eq(c13.view().lastTopic, '旅行', 'fragment sentence not pushed as topic');
+ok(c13.view().topicStack.every(function (t) {
+  return t.topic.indexOf('じゃなくて') < 0 && t.topic.length <= 16;
+}), 'no sentence-shaped topics on stack');
+
 console.log('foundation.test.js: ' + n + ' assertions passed');

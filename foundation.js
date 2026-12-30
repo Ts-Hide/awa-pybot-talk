@@ -216,45 +216,132 @@
     return now;
   }
   /* 戻り発話: 「話を戻すと」「さっきの話」「Xの話に戻ろう」等。
-     名指しがあればその話題へ、無ければ1段降りる。 */
+     名指しがあればその話題へ（スタック内は部分一致でも拾い、
+     スタックに無くても名指しされた話題へ戻る＝push して先頭へ）、
+     無ければ1段降りる。戻り値: undefined=戻り発話でない /
+     null=名指しなし / 文字列=名指しの話題。 */
   var TOPIC_RETURN = /(話を戻|話に戻|さっきの話|前の話|元の話|もとの話|話は戻)/;
   function topicReturnTarget(state, text) {
     if (!TOPIC_RETURN.test(text)) return undefined;
-    for (var i = state.topicStack.length - 1; i >= 0; i--) {
-      var t = state.topicStack[i].topic;
-      if (t && text.indexOf(t) >= 0) return t;
+    var named = text.match(/(?:^|[、。\s])([^\s、。！？!?]+?)の話に戻/) ||
+                text.match(/(?:^|[、。\s])([^\s、。！？!?]+?)に戻(?:ろう|るけど|って|ります)/);
+    if (named) {
+      var x = cleanTopicName(named[1].replace(/^(あ|ねえ|じゃあ)[、\s]*/, ''));
+      if (x && !/^(さっき|前|元|もと|その|この)$/.test(x)) {
+        for (var i = state.topicStack.length - 1; i >= 0; i--) {
+          var t = state.topicStack[i].topic;
+          if (t && (t === x || t.indexOf(x) >= 0 || x.indexOf(t) >= 0))
+            return t;
+        }
+        return x; /* 名指しされた話題へ戻る（未pushでも積んで戻る） */
+      }
+    }
+    for (var j = state.topicStack.length - 1; j >= 0; j--) {
+      var t2 = state.topicStack[j].topic;
+      if (t2 && text.indexOf(t2) >= 0) return t2;
     }
     return null; /* 名指しなし = 1段戻る */
   }
   /* 小話題か転換か。実体の新しさだけでは話題転換ではない
      （主張のたびに積むとスタックが汚れる）。push するのは
-     明示的な転換（ところで／Xの話／Xについて）と、現在話題に
-     言及した上での新しい焦点（小話題）だけ。 */
+     明示的な転換（ところで／話は変わるけど／そういえば／Xの話／
+     Xについて）と、現在話題に言及した上での新しい焦点（小話題）
+     だけ。断片文そのものは話題として積まない（下の
+     cleanTopicKeyword / isTopicKeyword が門番）。 */
   function cleanTopicName(t) {
     return String(t || '').trim()
-      .replace(/^(ところで|さて|あのね|えっと)[、\s]*/, '')
-      .replace(/^[はがをにへと]/, '').trim();
+      .replace(/^(ところで|さて|あのね|えっと|そういえば|あ)[、\s]*/, '')
+      .replace(/^(今日|明日|昨日|今朝|今夜)は/, '')
+      .replace(/^[はがをにへと]/, '')
+      .replace(/^の/, '').trim();
   }
+  /* 話題キーワードの正規化: 言い淀み・文末の曖昧化を落とし、
+     「旅行の話…かな」->「旅行」、「今日は天気」->「天気」。 */
+  function cleanTopicKeyword(value) {
+    if (!value) return null;
+    var v = String(value).trim()
+      .replace(/^(じゃあ|えっと|うーん|あのね|あの|あ|ねえ|そういえば)[、\s]*/, '')
+      .replace(/[。．.!！?？…]+$/, '')
+      .replace(/(…|、)?(かな|かも|だよ|です|だ)$/, '')
+      .replace(/(の話|について)$/, '')
+      .replace(/^(今日|明日|昨日|今朝|今夜)は/, '')
+      .trim();
+    return v || null;
+  }
+  /* 話題として積める形か。文そのもの（読点・訂正・述語終わり・
+     長すぎる断片）は積まない。キーワード抽出できた場合のみ。 */
+  function isTopicKeyword(value) {
+    if (!value) return false;
+    var v = String(value).trim();
+    if (!v || v.length > 16) return false;
+    if (/[、。！？!?…]/.test(v)) return false;
+    if (/じゃなくて|ではなく|違う|ちがう/.test(v)) return false;
+    if (/(て|で|した|します|ました|です|ます|だった|でしょう|かな|かも|かった|しい|くない|たい|する|している|けど|けれど)$/.test(v))
+      return false;
+    if (/(は|が|を|に|へ|と|も)[^はがをにへとも]{2,}/.test(v) &&
+        !/好きな/.test(v)) return false; /* 節の形をしている */
+    return true;
+  }
+  var TOPIC_SHIFT_MARKER =
+    /^(?:ところで|話は変わるけど|話は変わりますが|別の話だけど|そういえば|あ、そうだ)[、\s]*(.+)$/;
   function classifyTopicMove(state, text, entities) {
+    entities = entities || [];
     var top = state.topicStack[state.topicStack.length - 1];
-    var m = text.match(/ところで[、\s]*(.+?)(?:の話|について|は[、\s]|、)/) ||
-            text.match(/^(.+?)の話を(?:いたしましょうか|しましょうか|しようか|しませんか|しましょう|しよう)/) ||
-            text.match(/^(.+?)について(?:話|お話)/) ||
-            text.match(/話は変わ(?:るけど|りますが)[、\s]*(.+?)(?:の話|について|は[、\s]|、)/);
+    var m = text.match(/^(.+?)の話を(?:いたしましょうか|しましょうか|しようか|しませんか|しましょう|しよう)/) ||
+            text.match(/^(.+?)について(?:話|お話)/);
     if (m) {
-      var t = cleanTopicName(m[1]);
-      if (t && (!top || t !== top.topic)) return { topic: t, kind: 'topic' };
+      var t0 = cleanTopicKeyword(cleanTopicName(m[1]));
+      if (t0 && isTopicKeyword(t0) && (!top || t0 !== top.topic))
+        return { topic: t0, kind: 'topic', explicit: true };
+      return null;
+    }
+    /* 明示転換マーカー: 後続節から話題候補を抽出して積む。
+       「ところで、昨日のカレー美味しかった」-> カレー
+       「話は変わるけど、猫を飼い始めた」-> 猫
+       「そういえば来月、沖縄に行くの」-> 沖縄 */
+    var sm = text.match(TOPIC_SHIFT_MARKER);
+    if (sm) {
+      var rest = sm[1];
+      var cand = null;
+      var pm = rest.match(/^(.+?)(?:の話|について)(?:を|は|、|$)/);
+      if (pm) cand = cleanTopicKeyword(cleanTopicName(pm[1]));
+      if (!cand || !isTopicKeyword(cand)) {
+        /* 助詞（は/が/を/に/へ）を伴う実体を優先し、所有格の
+           前半（昨日の）は落として後半を話題にする */
+        var ents = entities.map(cleanTopicName).filter(function (e) {
+          /* 猫のような1文字名詞も話題になる。文そのものの
+             実体（義務解釈カードの値等）は長さと形で除く。 */
+          return e && e.length >= 1 && e.length <= 10 &&
+                 (e.length >= 2 || /[一-龠ァ-ヶ]/.test(e)) &&
+                 isTopicKeyword(e) &&
+                 !/^(今日|明日|昨日|来月|今月|私|ぼく|僕|あなた|話)$/.test(e);
+        });
+        cand = ents.filter(function (e) {
+          return new RegExp(e + '(は|が|を|に|へ|も)').test(rest);
+        })[0] || ents.filter(function (e) {
+          /* 「猫を飼い始めた」の飼いは動詞語幹で話題ではない。
+             を の直後に来る実体は述語側として除く。 */
+          return rest.indexOf(e) >= 0 && rest.indexOf('を' + e) < 0;
+        })[0] || null;
+        if (!cand) {
+          var nm = rest.match(/([^\s、。！？!?]{2,10}?)(?:は|が|を|に|へ|も)/);
+          if (nm) cand = cleanTopicKeyword(
+            cleanTopicName(nm[1].split('の').pop()));
+        }
+      }
+      if (cand && isTopicKeyword(cand) && (!top || cand !== top.topic))
+        return { topic: cand, kind: 'topic', explicit: true };
       return null;
     }
     if (!top) return null;
     /* 小話題: 現在話題に言及しつつ新しい焦点がある
        （例: 源氏物語では、夕顔の巻が好き -> 小話題「夕顔の巻」） */
     if (text.indexOf(top.topic) >= 0) {
-      var cand = entities.map(cleanTopicName).filter(function (e) {
+      var cand2 = entities.map(cleanTopicName).filter(function (e) {
         return e && e !== top.topic && e.length >= 2 && e.length <= 16 &&
                top.topic.indexOf(e) < 0 && e.indexOf(top.topic) < 0;
       })[0];
-      if (cand) return { topic: cand, kind: 'subtopic' };
+      if (cand2) return { topic: cand2, kind: 'subtopic' };
     }
     return null;
   }
@@ -269,42 +356,101 @@
   var NON_NAME = /元気|学生|会社員|疲れ|大丈夫|日本人|人間|ロボット|何|誰|好き|嫌い|仕事|今日|明日|昨日|よろしく|覚えて|です|ます/;
   function cleanName(c) {
     if (!c) return null;
-    c = c.trim().replace(/(さん|くん|ちゃん)$/, '');
+    c = c.trim().replace(/^[…・\s]+/, '').replace(/(さん|くん|ちゃん)$/, '');
     /* particle-shaped kana inside a name （ひでき, はなこ, かえで)
        are part of the name, not particles: never trim on them */
     if (!c || c.length > 12 || NON_NAME.test(c)) return null;
     return c;
   }
-  function extractName(text, skeletons) {
+  /* 「名前はX」の所有者区別: 猫の名前はモチ／うちの猫の名前は…は
+     本人の名前ではない。直近文脈にペット等がいる場合の素の
+     「名前はX」も本人の名前として読まない（文脈は呼び出し側が
+     obligationContext で渡す）。既に本人の名前が分かっている場合、
+     明示的な自己言及（私の名前は／呼んで／申します）でない
+     「名前はX」で上書きしない。 */
+  var OTHER_NAME_OWNER = /^(?!私|ぼく|僕|わたし)(.+?)の名前は/;
+  function extractName(text, skeletons, context) {
+    skeletons = skeletons || [];
+    context = context || {};
+    if (OTHER_NAME_OWNER.test(text)) return null;
+    var explicitSelf = /私の名前は|わたしの名前は|ぼくの名前は|僕の名前は|呼んで|申します|申す/.test(text);
+    var bareNameForm = /(?:^|[、。\s])名前は/.test(text) && !explicitSelf;
+    if (bareNameForm && (context.otherNameContext ||
+        (context.userName && text.indexOf(context.userName) < 0)))
+      return null;
     /* 丁寧・古風な名乗り: 「咲琴と申します」= 咲琴 + と申します */
     var m = text.match(/(?:^|[、。\s])([^\s、。！？!?]{1,12}?)(?:と|って)(?:申します|申す|言います|いいます|申しておりました)/);
     if (m && cleanName(m[1])) return cleanName(m[1]);
-    m = text.match(/(?:私の名前は|名前は|私は|ぼくは|わたしは|僕は)\s*([^\s、。！？!?]+?)(?:[、。\s]*(?:です|だよ|だ|よろしく(?:お願いします)?|覚えて(?:ね|ください)?|と呼んで|って呼んで)|[、。！？!?]*$)/);
+    /* 断片形の名乗り: 「あの、名前…ミオ」「名前は…ミオです」 */
+    m = text.match(/(?:^|[、。\s])(?:あの[、\s]*)?名前(?:は)?[…・、\s]+([^\s、。！？!?…]{1,12}?)(?:です|だよ|だ)?[。！!]?$/);
+    if (m && cleanName(m[1])) return cleanName(m[1]);
+    m = text.match(/(?:私の名前は|名前は|私は|ぼくは|わたしは|僕は)\s*[…・\s]*([^\s、。！？!?…]+?)(?:[、。\s]*(?:です|だよ|だ|よろしく(?:お願いします)?|覚えて(?:ね|ください)?|と呼んで|って呼んで)|[、。！？!?]*$)/);
     if (m && cleanName(m[1])) return cleanName(m[1]);
     m = text.match(/^([^\s、。！？!?]{2,12}?)(?:と|って)呼んで/);
     if (m && cleanName(m[1])) return cleanName(m[1]);
     for (var i = 0; i < skeletons.length; i++) {
       var s = skeletons[i];
       if ((s.subtype === 'name' || s.subtype === 'identity') &&
-          s.roles.ARG1 && cleanName(s.roles.ARG1.text))
+          s.roles.ARG1 && cleanName(s.roles.ARG1.text) &&
+          !(s.roles.ARG0 && /の名前$/.test(s.roles.ARG0.text) &&
+            !/^(私|ぼく|僕|わたし)の名前$/.test(s.roles.ARG0.text)))
         return cleanName(s.roles.ARG1.text);
     }
     /* bare name answer （ひできだよ / ひできさん / ヒデキ):
-       only consulted in name contexts by callers */
-    m = text.match(/^([ぁ-んァ-ヶ一-龠]{2,12}?)(?:さん|くん|ちゃん)?(?:だよ|です|だ)?[。！!]?$/);
+       only consulted in name contexts by callers.
+       社交行為の同居（「サクラです。よろしくね」）では挨拶文を
+       落としてから読む。名前義務中は挨拶より名前が先に立つ。 */
+    var t2 = text.replace(/^(よろしく(?:お願いします)?|はじめまして)[、。\s]*/, '')
+                 .replace(/[。！!]\s*(よろしく.*|はじめまして.*)$/, '');
+    m = t2.match(/^([ぁ-んァ-ヶ一-龠]{2,12}?)(?:さん|くん|ちゃん)?(?:だよ|です|だ)?[。！!]?$/);
     if (m && cleanName(m[1])) return cleanName(m[1]);
     return null;
   }
+  /* 義務解釈に渡す文脈: 既知の名前と、直近の相手発話に
+     ペット等の「他者の名前」文脈があるか。 */
+  function obligationContext(state) {
+    var recent = (state.history || []).filter(function (h) {
+      return h.speaker === 'user';
+    }).slice(-2).map(function (h) { return h.text; }).join(' ');
+    return {
+      userName: state.profile ? state.profile.userName : null,
+      otherNameContext: /猫|犬|ペット|飼い|飼って|子供|子ども|娘|息子/.test(recent) ||
+        /猫|犬|ペット/.test(currentTopic(state) || ''),
+    };
+  }
+  /* 質問形の定義は教示ではない: 「Xとは何ですか」「モチって何」
+     「覚えていますか。Xとは何ですか」を facts に学習しない。
+     疑問詞補部・文境界を含む語・質問文末を除外する。 */
+  var WH_DEF = /^(何|なに|誰|だれ|どこ|いつ|なぜ|どうして|どう|いくつ)(です|だ|ですか|だか)?[？?]?$/;
+  function isQuestionDefinition(word, def) {
+    if (!word || !def) return true;
+    if (/[。！？!?]/.test(word)) return true;
+    if (WH_DEF.test(String(def).trim())) return true;
+    if (/(ですか|ますか|でしょうか)[？?]?$/.test(String(def).trim())) return true;
+    return false;
+  }
   function definitionOf(text, skeletons) {
+    skeletons = skeletons || [];
     for (var i = 0; i < skeletons.length; i++) {
       var s = skeletons[i];
-      if (s.predicate && s.predicate.frame === 'copula' &&
+      if (s.act !== 'question' && s.predicate &&
+          s.predicate.frame === 'copula' &&
           s.roles.ARG0 && s.roles.ARG1 && s.roles.ARG0.text &&
-          s.roles.ARG1.text && s.subtype === 'definition')
+          s.roles.ARG1.text && s.subtype === 'definition' &&
+          !isQuestionDefinition(s.roles.ARG0.text, s.roles.ARG1.text))
         return { word: s.roles.ARG0.text, def: s.roles.ARG1.text };
     }
-    var m = text.match(/^(.+?)とは[、\s]*(.+?)(?:だよ|です|だ|のこと)?[。！]?$/);
-    if (m) return { word: m[1], def: m[2] };
+    /* 文ごとに見る（前文の「覚えていますか。」を語に混ぜない） */
+    var sentences = String(text || '').split(/[。！？!?]+/)
+      .map(function (x) { return x.trim(); }).filter(Boolean);
+    for (var j = 0; j < sentences.length; j++) {
+      var m = sentences[j].match(/^(.+?)(?:とは|というのは)[、\s]*(.+?)(?:だよ|です|だ|のこと)?$/);
+      if (!m) continue;
+      var word = m[1].replace(/^(あの|えっと|あ|ねえ)[、\s]*/, '').trim();
+      var def = m[2].trim();
+      if (!isQuestionDefinition(word, def))
+        return { word: word, def: def };
+    }
     return null;
   }
 
@@ -334,9 +480,10 @@
             text.match(/^(.+?)について(?:話|お話)(?:を)?(?:いたしましょうか|しましょうか|しようか|しませんか|しましょう)/);
     return m ? m[1].trim() : null;
   }
-  function interpretObligationAnswer(pending, text, skeletons) {
+  function interpretObligationAnswer(pending, text, skeletons, context) {
     if (!pending || !text) return null;
     skeletons = skeletons || Skeleton.analyze(text);
+    context = context || {};
     var acts = skeletons.map(function (s) { return s.act; });
     /* 修復申告・訂正・辞退・無関係な質問は答えとして読まない */
     if (REPAIR_PATTERNS.some(function (p) { return p.test(text); }) ||
@@ -348,8 +495,13 @@
     var m, value;
     switch (pending.expects) {
       case 'name': {
-        value = extractName(text, skeletons);
-        if (!value || socialOnly && !/申します|名前/.test(text)) return null;
+        value = extractName(text, skeletons, context);
+        /* 名前義務中は、社交行為が同居しても名前を優先する
+           （「サクラです。よろしくね」）。ただし社交行為だけの
+           発話（ありがとう等）は名前として読まない。 */
+        if (!value) return null;
+        if (socialOnly && !/申します|申す|名前|です|だよ|呼んで/.test(text))
+          return null;
         var explicit = /申します|申す|言います|いいます|名前は|呼んで/.test(text);
         return { expects: 'name', value: value,
           confidence: explicit ? 0.95 : 0.85,
@@ -360,18 +512,19 @@
       case 'topic': {
         if (socialOnly) return null;
         /* 「源氏物語の話をいたしましょうか」= 話題「源氏物語」の提案 */
-        value = topicProposalOf(text);
-        if (value) {
+        value = cleanTopicKeyword(topicProposalOf(text));
+        if (value && isTopicKeyword(value)) {
           return { expects: 'topic', value: value, confidence: 0.92,
             how: 'topic-proposal',
             skeleton: answerSkeleton('fragment', 'topic-answer', value,
                                      0.92, text, 'topic') };
         }
         if (acts.indexOf('fragment') >= 0) {
-          value = text.replace(/[。．.!！?？…]+$/, '')
-            .replace(/^(じゃあ|えっと|うーん|あのね)[、\s]*/, '')
-            .replace(/(の話|について|だよ|です|だ)$/, '').trim();
-          if (value && !/(て|で)$/.test(value))
+          /* 断片はキーワード抽出できた場合のみ話題として読む。
+             文そのもの（「あ、違う、病院じゃなくて…整体」）は
+             話題として積まない。 */
+          value = cleanTopicKeyword(text);
+          if (value && isTopicKeyword(value))
             return { expects: 'topic', value: value, confidence: 0.85,
               how: 'topic-keyword',
               skeleton: answerSkeleton('fragment', 'topic-answer', value,
@@ -442,7 +595,8 @@
             how: 'definition-formula', skeleton: dsk };
         }
         m = text.match(/^(.+?)(?:です|だよ|のこと)[。！]?$/);
-        if (m && pending.meta && pending.meta.word)
+        if (m && pending.meta && pending.meta.word &&
+            !isQuestionDefinition(pending.meta.word, m[1].trim()))
           return { expects: 'definition',
             value: { word: pending.meta.word, def: m[1].trim() },
             confidence: 0.8, how: 'definition-fragment',
@@ -472,9 +626,9 @@
 
   /* 答えの妥当性検証（ギャップ2）。純関数。
      義務優先の解釈が通れば、それが答えである。 */
-  function validateAnswer(pending, skeletons, text) {
+  function validateAnswer(pending, skeletons, text, context) {
     if (!pending) return null;
-    var interp = interpretObligationAnswer(pending, text, skeletons);
+    var interp = interpretObligationAnswer(pending, text, skeletons, context);
     if (interp)
       return { verdict: 'match', matchedOption: interp.matchedOption || null,
                confidence: interp.confidence, obligationFirst: true,
@@ -526,7 +680,7 @@
         return definitionOf(text, skeletons)
           ? { verdict: 'match' } : { verdict: 'partial' };
       case 'name':
-        return extractName(text, skeletons)
+        return extractName(text, skeletons, context)
           ? { verdict: 'match' } : { verdict: 'mismatch' };
       default: /* free */
         return { verdict: 'match' };
@@ -703,18 +857,19 @@
          汎用的な話題・自由義務より優先。埋もれた義務への答えも拾う）。
          通ればそのカードが解釈になり、独立解析は後段に回る。 */
       var interp = null, interpObligation = null;
+      var context = obligationContext(state);
       /* 最新の義務が主。古い義務は、具体的な言い回し（確信度0.85以上）
          で答えている場合だけ拾う（汎用的な命題解釈が、最新義務への
          不一致を覆い隠さないため）。 */
       if (pending) {
-        interp = interpretObligationAnswer(pending, text, skeletons);
+        interp = interpretObligationAnswer(pending, text, skeletons, context);
         if (interp) interpObligation = pending;
       }
       if (!interp)
         state.obligations.filter(function (o) {
           return o.status === 'open' && o !== pending;
         }).forEach(function (ob) {
-          var cand = interpretObligationAnswer(ob, text, skeletons);
+          var cand = interpretObligationAnswer(ob, text, skeletons, context);
           if (cand && cand.confidence >= 0.85 &&
               (!interp || cand.confidence > interp.confidence)) {
             interp = cand; interpObligation = ob;
@@ -736,7 +891,7 @@
         ? { verdict: 'match', matchedOption: interp.matchedOption || null,
             confidence: interp.confidence, obligationFirst: true,
             value: interp.value, how: interp.how }
-        : validateAnswer(pending, skeletons, text);
+        : validateAnswer(pending, skeletons, text, context);
       var acts = mapActs(state, skeletons, text, pending);
       var entities = [];
       skeletons.forEach(function (s) {
@@ -773,9 +928,19 @@
 
       /* --- プロフィール・教示・訂正の取り込み --- */
       var name = (interp && interp.expects === 'name') ? interp.value
-        : extractName(text, skeletons);
+        : extractName(text, skeletons, context);
       var def = (interp && interp.expects === 'definition') ? interp.value
         : definitionOf(text, skeletons);
+      /* 質問形の定義は学習しない（想起質問の誤学習防止）。
+         既知の名前は、明示的な自己言及でない「名前はX」
+         （猫の名前等）で上書きしない。 */
+      if (def && isQuestionDefinition(def.word, def.def)) def = null;
+      if (name && state.profile.userName &&
+          name !== state.profile.userName &&
+          !/私の名前は|わたしの名前は|呼んで|申します|申す/.test(text) &&
+          !(interp && interp.expects === 'name' &&
+            interp.how === 'name-formula'))
+        name = null;
       /* learned intake conditions (state update, not code change):
          strict teach = explicit definition marker or a pending
          definition obligation; strict name = explicit name marker
@@ -784,10 +949,12 @@
           !/とは|って|というのは|教えて/.test(text) &&
           !(pending && pending.expects === 'definition'))
         def = null;
+      /* 名前義務が開いているだけでは取り込まない。義務優先解釈が
+         名前として読めたか、明示マーカーがある場合のみ
+         （「ありがとう」を名前として学習しないため）。 */
       if (name && intake.nameStrict &&
           !/名前は|呼んで|申します|申す/.test(text) &&
-          !(interp && interp.expects === 'name') &&
-          !(pending && pending.expects === 'name'))
+          !(interp && interp.expects === 'name'))
         name = null;
       var correction = acts.filter(function (a) { return a.type === 'correction'; })[0];
       var learned = null, corrected = null;
@@ -844,7 +1011,6 @@
         else effects.push({ type: 'correction-unclear' });
       } else {
         if (name && ((interp && interp.expects === 'name') ||
-                     (pending && pending.expects === 'name') ||
                      /名前|私は|ぼくは|わたしは|僕は|呼んで|申します|申す/.test(text)))
           state.profile.userName = name;
         if (def) {
@@ -1000,17 +1166,28 @@
                      { expects: 'free', text: 'どこが違った？' } };
 
         /* 話題スタックへの戻り: 「話を戻すと」「さっきの話」。
-           名指しがあればその話題を先頭へ、無ければ1段降りる。 */
+           名指しがあればその話題を先頭へ（現在の話題の名指しは
+           そのまま、スタックに無い名指しは積んで戻る）、
+           無ければ1段降りる。 */
         var returnTarget = topicReturnTarget(state, text);
         if (returnTarget !== undefined) {
-          if (returnTarget && returnTarget !== currentTopic(state)) {
-            pushTopic(state, returnTarget, {}, effects);
+          if (returnTarget) {
+            if (returnTarget !== currentTopic(state))
+              pushTopic(state, returnTarget, {}, effects);
             return { kind: 'topic-return', topic: returnTarget };
           }
           var back = popTopic(state, effects);
           if (back) return { kind: 'topic-return', topic: back.topic };
           return { kind: 'topic-return-none', topic: currentTopic(state) };
         }
+
+        /* 明示転換マーカー（ところで／話は変わるけど／そういえば）は
+           応答プランによらず話題として積む。主張の復唱・受け止め
+           経路だけに置くと、断片・質問形のジャンプを取りこぼす。 */
+        var explicitMove = classifyTopicMove(state, text, entities);
+        if (explicitMove && explicitMove.explicit)
+          pushTopic(state, explicitMove.topic,
+            { kind: explicitMove.kind, entities: entities }, effects);
 
         /* 答え検証の結果（ギャップ2） */
         if (answered && answered.verdict.verdict === 'mismatch') {
@@ -1046,17 +1223,15 @@
             (answered.obligation.expects === 'free' &&
              answered.obligation.meta && answered.obligation.meta.auto))) {
           var meta0 = answered.obligation.meta || {};
-          var keyword = topicProposalOf(text) ||
-            ((answered.verdict.obligationFirst &&
+          var keyword = cleanTopicKeyword(topicProposalOf(text)) ||
+            cleanTopicKeyword((answered.verdict.obligationFirst &&
                          typeof answered.verdict.value === 'string')
             ? answered.verdict.value
-            : text.replace(/[。．.!！?？…]+$/, '')
-            .replace(/^(じゃあ|えっと|うーん|あのね)[、\s]*/, '')
-            .replace(/(の話|について|だよ|です|だ)$/, '').trim());
+            : text);
           var isKeyword = ((answered.verdict.obligationFirst &&
                             /keyword|proposal/.test(answered.verdict.how || '')) ||
                            types.indexOf('fragment') >= 0) &&
-            !/(て|で)$/.test(keyword) &&
+            isTopicKeyword(keyword) &&
             !CAPABILITY.some(function (cp) { return cp.match.test(text); }) &&
             ((answered.verdict.obligationFirst &&
               /keyword|proposal/.test(answered.verdict.how || '')) ||
@@ -1096,9 +1271,12 @@
                                stage: /何？$/.test(follow) ? 'answer' : 'detail' } } };
           }
           /* proposition answer: topic is implicit, normal flow.
-             既存の話題を命題の先頭実体で上書きしない。 */
-          if (entities.length && !currentTopic(state))
-            pushTopic(state, entities[0], { entities: entities }, effects);
+             既存の話題を命題の先頭実体で上書きしない。文そのもの
+             のような実体は話題として積まない。 */
+          if (entities.length && !currentTopic(state) &&
+              isTopicKeyword(cleanTopicName(entities[0])))
+            pushTopic(state, cleanTopicName(entities[0]),
+              { entities: entities }, effects);
         }
 
         if (types.indexOf('praise') >= 0) { bump({ mood: 8, affection: 5 }); return { kind: 'praise' }; }
@@ -1121,11 +1299,15 @@
         if (/何話してた|なに話してた|まとめると|何の話/.test(text))
           return { kind: 'summary' };
 
-        /* 未知語の質問 → 想起 or 教示ねだり */
-        var wordQ = text.match(/^(.+?)(?:って何|とは何|ってなに)[？?]?$/) ||
-                    text.match(/^(.+?)の意味は[？?]?$/);
+        /* 未知語の質問 → 想起 or 教示ねだり。
+           「覚えてる？ モチって何」の前置き文を語に混ぜない。 */
+        var wordQText = text.split(/[。！？!?]+/)
+          .map(function (x) { return x.trim(); }).filter(Boolean).pop() || text;
+        var wordQ = wordQText.match(/^(.+?)(?:って何|とは何|ってなに)(?:ですか)?[？?]?$/) ||
+                    wordQText.match(/^(.+?)の意味は[？?]?$/);
         if (wordQ) {
-          var word = wordQ[1].trim();
+          var word = wordQ[1].trim()
+            .replace(/^(覚えてる|覚えていますか|ねえ|あの)[、\s]*/, '');
           if (state.facts[word]) return { kind: 'recall-fact', word: word };
           return { kind: 'learn-ask', word: word,
                    question: { expects: 'definition',
@@ -1689,6 +1871,9 @@
            PRESET_LEARNED: PRESET_LEARNED,
            deserialize: deserialize, validateAnswer: validateAnswer,
            interpretObligationAnswer: interpretObligationAnswer,
+           obligationContext: obligationContext,
+           cleanTopicKeyword: cleanTopicKeyword,
+           isTopicKeyword: isTopicKeyword,
            topicProposalOf: topicProposalOf,
            pendingObligation: pendingObligation,
            topicStack: { push: pushTopic, pop: popTopic,
