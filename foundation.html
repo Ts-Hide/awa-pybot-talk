@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ピコ骨格基盤 — カードで会話する</title>
+<style>
+  :root{--bg:#0a0f1e;--panel:#101830;--line:#2a3a6e;--ink:#e8f0ff;--dim:#8fa3c8;
+    --cyan:#2ee6e6;--green:#39ff7a;--yellow:#ffe94a;--magenta:#ff4ae0;--red:#ff5252}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+    background-image:radial-gradient(rgba(46,230,230,.07) 1px,transparent 1px);
+    background-size:8px 8px}
+  header{padding:10px 14px;border-bottom:2px solid var(--line);
+    display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+  header h1{font-size:17px;margin:0;letter-spacing:.08em}
+  header .sub{color:var(--dim);font-size:12px}
+  header a{color:var(--cyan);font-size:12px}
+  main{display:grid;grid-template-columns:1fr 300px;gap:10px;
+    max-width:1100px;margin:0 auto;padding:10px}
+  @media(max-width:760px){main{grid-template-columns:1fr}}
+  #chat{background:var(--panel);border:2px solid var(--line);border-radius:6px;
+    padding:10px;min-height:46vh;max-height:62vh;overflow-y:auto}
+  .msg{margin:8px 0;max-width:92%}
+  .msg.user{margin-left:auto;text-align:right}
+  .bubble{display:inline-block;padding:8px 12px;border-radius:10px;
+    border:2px solid var(--line);background:#16204a;text-align:left;
+    line-height:1.5;word-break:break-word}
+  .msg.pico .bubble{background:#0d2a1e;border-color:#1e5e3a}
+  .who{font-size:11px;color:var(--dim);margin:0 4px 2px}
+  .cards{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
+  .msg.user .cards{justify-content:flex-end}
+  .card{border:2px solid;border-radius:6px;padding:6px 8px;font-size:12px;
+    min-width:120px;max-width:240px;background:rgba(0,0,0,.35);
+    animation:settle .35s ease-out}
+  @keyframes settle{from{transform:translateY(-8px);opacity:0}
+    to{transform:none;opacity:1}}
+  .card .head{font-weight:700;margin-bottom:4px}
+  .card .slot{display:flex;gap:6px;margin:2px 0}
+  .card .role{color:var(--dim);min-width:38px}
+  .card .ghost{border:1px dashed var(--dim);border-radius:4px;
+    padding:0 6px;color:var(--dim)}
+  .card .chip{border:1px solid currentColor;border-radius:8px;
+    padding:0 5px;font-size:10px}
+  .card .conf{height:5px;background:#222c52;border-radius:3px;margin-top:5px}
+  .card .conf i{display:block;height:100%;border-radius:3px}
+  .plan{font-size:11px;color:var(--yellow);margin:2px 4px}
+  #side{background:var(--panel);border:2px solid var(--line);
+    border-radius:6px;padding:10px;font-size:13px}
+  #side h2{font-size:13px;margin:12px 0 6px;color:var(--cyan);
+    letter-spacing:.1em}
+  #side h2:first-child{margin-top:0}
+  .bar{display:flex;align-items:center;gap:8px;margin:4px 0}
+  .bar span{width:52px;color:var(--dim)}
+  .bar .track{flex:1;height:10px;background:#222c52;border-radius:5px;
+    overflow:hidden}
+  .bar .fill{height:100%;transition:width .4s}
+  .bar b{width:34px;text-align:right}
+  #side ul{margin:4px 0;padding-left:18px;line-height:1.6}
+  #side .empty{color:var(--dim)}
+  #inputbar{display:flex;gap:8px;max-width:1100px;margin:0 auto;
+    padding:0 10px 14px}
+  #text{flex:1;padding:12px;font-size:16px;border-radius:6px;
+    border:2px solid var(--line);background:#0d1531;color:var(--ink)}
+  button{padding:12px 16px;font-size:15px;border-radius:6px;cursor:pointer;
+    border:2px solid var(--line);background:#16204a;color:var(--ink)}
+  button:active{transform:translateY(1px)}
+  #send{border-color:var(--green);color:var(--green)}
+  #mic[disabled]{opacity:.4}
+  .presets{max-width:1100px;margin:0 auto;padding:0 10px 8px;
+    display:flex;flex-wrap:wrap;gap:6px}
+  .presets button{padding:6px 10px;font-size:12px}
+  #live{max-width:1100px;margin:0 auto;padding:0 10px 4px;min-height:20px}
+</style>
+</head>
+<body>
+<header>
+  <h1>ピコ骨格基盤</h1>
+  <span class="sub">自然文 → 骨格カード → 状態 → 返答（音声合成なし）</span>
+  <a href="./index.html">← 本体</a>
+  <a href="./skeleton-cards.html">骨格カード</a>
+</header>
+<main>
+  <section>
+    <div id="chat" aria-live="polite"></div>
+    <div id="live"></div>
+  </section>
+  <aside id="side">
+    <h2>ステータス</h2>
+    <div id="stats"></div>
+    <h2>義務（自分の質問への責任）</h2>
+    <div id="obligations"></div>
+    <h2>共通基盤</h2>
+    <div id="ground"></div>
+    <h2>約束</h2>
+    <div id="commitments"></div>
+    <h2>覚えた言葉</h2>
+    <div id="facts"></div>
+    <p><button id="reset" type="button">最初から</button></p>
+  </aside>
+</main>
+<div class="presets" id="presets"></div>
+<form id="inputbar">
+  <input id="text" type="text" autocomplete="off"
+    placeholder="話しかけてみて（例：すごいね／ゾルトラークって何？）">
+  <button id="mic" type="button">● 話す</button>
+  <button id="send" type="submit">送る</button>
+</form>
+
+<script src="./parser.js"></script>
+<script src="./lexicon.js"></script>
+<script src="./skeleton.js"></script>
+<script src="./foundation.js"></script>
+<script>
+(function () {
+  'use strict';
+  var ACTS = window.PicoLexicon.ACTS;
+  var KEY = 'pico-foundation-v1';
+  var saved = null;
+  try { saved = localStorage.getItem(KEY); } catch (e) {}
+  var controller = window.PicoFoundation.createController({
+    state: saved ? window.PicoFoundation.deserialize(saved) : undefined,
+    onSave: function (state) {
+      try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+    }
+  });
+  var chat = document.getElementById('chat');
+  var input = document.getElementById('text');
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;',
+               '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function cardHtml(s) {
+    var act = ACTS[s.act] || ACTS.unknown;
+    var slots = '';
+    ['ARG0', 'ARG1', 'ARG2'].forEach(function (r) {
+      var v = s.roles && s.roles[r];
+      if (!v) return;
+      slots += '<div class="slot"><span class="role">' + r + '</span>' +
+        (v.zero || !v.text
+          ? '<span class="ghost">∅' + esc(v.text || '') + '</span>'
+          : '<span>' + esc(v.text) + '</span>' +
+            (v.case ? '<span class="chip">' + esc(v.case) + '</span>' : '')) +
+        '</div>';
+    });
+    Object.keys(s.modifiers || {}).forEach(function (k) {
+      var v = s.modifiers[k];
+      if (!v || !v.text) return;
+      slots += '<div class="slot"><span class="role">' + esc(k) + '</span>' +
+        '<span>' + esc(v.text) + '</span>' +
+        (v.case ? '<span class="chip">' + esc(v.case) + '</span>' : '') +
+        '</div>';
+    });
+    var badges = [s.polarity === 'negative' ? '否定' : '',
+      s.tense === 'past' ? '過去' : '', s.aspect || '',
+      s.modality || '', s.needsRepair ? '要修復' : '']
+      .filter(Boolean).map(function (b) {
+        return '<span class="chip">' + esc(b) + '</span>';
+      }).join(' ');
+    return '<div class="card" style="border-color:' + act.color +
+      ';color:' + act.color + ';background:' + act.dim + '">' +
+      '<div class="head">' + esc(act.label) + ' ' +
+      esc(s.predicate ? s.predicate.lemma : '') +
+      (s.predicate && s.predicate.frame
+        ? ' <small>[' + esc(s.predicate.frame) + ']</small>' : '') + '</div>' +
+      slots + (badges ? '<div>' + badges + '</div>' : '') +
+      '<div class="conf"><i style="width:' +
+      Math.round((s.confidence || 0) * 100) + '%;background:' +
+      act.color + '"></i></div></div>';
+  }
+  function addMsg(who, text, cards, planKind) {
+    var div = document.createElement('div');
+    div.className = 'msg ' + who;
+    div.innerHTML = '<div class="who">' +
+      (who === 'user' ? 'あなた' : 'ピコ') + '</div>' +
+      '<div class="bubble">' + esc(text) + '</div>' +
+      (cards && cards.length
+        ? '<div class="cards">' + cards.map(cardHtml).join('') + '</div>' : '') +
+      (planKind ? '<div class="plan">plan: ' + esc(planKind) + '</div>' : '');
+    chat.appendChild(div);
+    chat.scrollTop = chat.scrollHeight;
+    return div;
+  }
+  function bar(label, value, color) {
+    return '<div class="bar"><span>' + label + '</span>' +
+      '<div class="track"><div class="fill" style="width:' + value +
+      '%;background:' + color + '"></div></div><b>' + value + '</b></div>';
+  }
+  function listOrEmpty(items, fmt) {
+    if (!items.length) return '<div class="empty">（なし）</div>';
+    return '<ul>' + items.map(function (it) {
+      return '<li>' + fmt(it) + '</li>';
+    }).join('') + '</ul>';
+  }
+  function renderSide(view) {
+    document.getElementById('stats').innerHTML =
+      bar('きげん', view.stats.mood, 'var(--magenta)') +
+      bar('なつき', view.stats.affection, 'var(--red)') +
+      bar('げんき', view.stats.energy, 'var(--green)') +
+      bar('こうきしん', view.stats.curiosity, 'var(--yellow)') +
+      (view.userName ? '<div>名前：' + esc(view.userName) + 'さん</div>' : '') +
+      (view.likes.length
+        ? '<div>好き：' + view.likes.map(esc).join('、') + '</div>' : '');
+    document.getElementById('obligations').innerHTML =
+      listOrEmpty(view.obligations, function (o) {
+        return esc(o.question) + ' <small>(' + esc(o.expects) + ')</small>';
+      });
+    document.getElementById('ground').innerHTML =
+      listOrEmpty(view.commonGround, function (g) { return esc(g.text); });
+    document.getElementById('commitments').innerHTML =
+      listOrEmpty(view.commitments, function (c) {
+        return esc(c.text) + ' <small>(' + esc(c.kind) + ')</small>';
+      });
+    var words = Object.keys(view.facts);
+    document.getElementById('facts').innerHTML =
+      listOrEmpty(words, function (w) {
+        return esc(w) + ' ＝ ' + esc(view.facts[w]);
+      });
+  }
+
+  function send(text) {
+    text = String(text || '').trim();
+    if (!text) return;
+    var r = controller.userTurn(text);
+    addMsg('user', text, r.userCards, null);
+    addMsg('pico', r.text, r.picoCards, r.plan.kind);
+    renderSide(r.view);
+    document.getElementById('live').innerHTML = '';
+  }
+
+  document.getElementById('inputbar').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    send(input.value);
+    input.value = '';
+    input.focus();
+  });
+
+  /* 打つそばから骨格カードを先行表示（リアルタイム） */
+  var timer = null;
+  input.addEventListener('input', function () {
+    clearTimeout(timer);
+    timer = setTimeout(function () {
+      var t = input.value.trim();
+      document.getElementById('live').innerHTML = t
+        ? '<div class="cards">' +
+          window.PicoSkeleton.analyze(t).map(cardHtml).join('') + '</div>'
+        : '';
+    }, 120);
+  });
+
+  var PRESETS = ['すごいね', 'だめだよ', 'あなたは、ハンバーグしってる？',
+    'ゾルトラークって何？', 'ゾルトラークは人を殺す魔法だよ',
+    '昨日、京都に行ったんだ', '何話してたっけ', 'アトリエで描いた',
+    '一緒に映画に行こう', '明日、写真見せてあげるね', 'どういう意味？'];
+  var presets = document.getElementById('presets');
+  PRESETS.forEach(function (p) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.textContent = p;
+    b.addEventListener('click', function () { send(p); });
+    presets.appendChild(b);
+  });
+
+  document.getElementById('reset').addEventListener('click', function () {
+    controller.reset();
+    chat.innerHTML = '';
+    addMsg('pico', controller.greeting(), null, 'greeting');
+    renderSide(controller.view());
+  });
+
+  /* 音声入力（認識のみ。合成は外す） */
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var mic = document.getElementById('mic');
+  if (!SR) {
+    mic.disabled = true;
+    mic.title = 'このブラウザは音声認識に未対応です';
+  } else {
+    mic.addEventListener('click', function () {
+      var rec = new SR();
+      rec.lang = 'ja-JP'; rec.interimResults = true;
+      rec.onresult = function (ev) {
+        var interim = '', finalText = '';
+        for (var i = 0; i < ev.results.length; i++) {
+          if (ev.results[i].isFinal) finalText += ev.results[i][0].transcript;
+          else interim += ev.results[i][0].transcript;
+        }
+        if (interim) {
+          input.value = interim;
+          document.getElementById('live').innerHTML =
+            '<div class="cards">' +
+            window.PicoSkeleton.analyze(interim).map(cardHtml).join('') +
+            '</div>';
+        }
+        if (finalText) { input.value = ''; send(finalText); }
+      };
+      rec.start();
+    });
+  }
+
+  addMsg('pico', controller.greeting(), null, 'greeting');
+  renderSide(controller.view());
+})();
+</script>
+</body>
+</html>
