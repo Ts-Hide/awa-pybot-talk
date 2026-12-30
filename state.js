@@ -1,12 +1,13 @@
-/* state.js — Pico dialogue state machine core (prototype, standalone).
+/* state.js — Pico dialogue state machine core (canonical state, Phase 1).
    Information-state update approach (Traum; Larsson & Traum TRINDI):
    every turn is a dialogue act that updates an explicit state.
    Memory: working / episodic / semantic / procedural (Tulving; CoALA).
    Emotion: appraisal variables (OCC) -> PAD-like affect + mood.
    Word importance: ACT-R base-level activation (recency+frequency,
    power-law decay) + spreading activation over a co-occurrence graph
-   (Collins & Loftus). UMD, no dependencies. Not yet wired into
-   robot.js; see STATE_MACHINE.md for the integration plan. */
+   (Collins & Loftus). UMD, no dependencies. Wired into the live
+   conversation via controller.js (TurnController); robot.js is the
+   fallback/template asset. See ARCHITECTURE.md / INTEGRATION.md. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.PicoState = factory();
@@ -29,7 +30,7 @@
 
   function createState() {
     return {
-      version: 1,
+      version: 2,
       turn: 0,
       phase: 'idle',
       phaseReturn: null,          // phase to resume after repair/teaching
@@ -59,6 +60,13 @@
       /* --- relationship --- */
       relationship: { affection: 30, trust: 30, familiarity: 0,
                       praiseCount: 0, scoldCount: 0 },
+      /* --- Pico raising profile (unified from legacy robot.js state;
+             DialogueState is the single owner, ARCHITECTURE.md §6.1) --- */
+      stats: { mood: 60, affection: 30, energy: 70, curiosity: 60 },
+      profile: { userName: null, likes: [], dislikes: [], exchanges: 0 },
+      topicsCount: {},
+      learned: { frames: [], wordClasses: {} }, // taught lexicon, persisted
+      lastSeen: null,
     };
   }
 
@@ -305,7 +313,7 @@
 
     /* 1. discharge obligation if this act is the expected second part */
     var pending = pendingFor(state, act.speaker);
-    if (pending && (act.type === 'answer' || act.type === 'assert' ||
+    if (pending && (act.type === 'answer' ||
                     act.type === 'ack' || act.answersObligation)) {
       discharge(state, pending.id);
       effects.push({ kind: 'obligation-discharged', obligation: pending,
@@ -337,6 +345,7 @@
         owedBy: act.speaker === 'user' ? 'pico' : 'user',
         question: act.text || '', expects: act.expects || null,
         options: act.options || null, topic: act.topic || currentTopic(state),
+        meta: act.meta || null,
       });
       effects.push({ kind: 'obligation-created', obligation: ob });
     }
@@ -374,10 +383,15 @@
       state.relationship.praiseCount++;
       state.relationship.affection = clamp(state.relationship.affection + 4, 0, 100);
       state.relationship.trust = clamp(state.relationship.trust + 2, 0, 100);
+      bumpStats(state, { mood: 8, affection: 5, energy: 3 });
     }
     if (act.type === 'scold') {
       state.relationship.scoldCount++;
       state.relationship.affection = clamp(state.relationship.affection - 3, 0, 100);
+      bumpStats(state, { mood: -10, affection: -2, curiosity: 2 });
+      /* behaviour learning: repeated scolding makes Pico quieter */
+      if (state.relationship.scoldCount >= 3 && state.procedural.verbosity > 0)
+        state.procedural.verbosity--;
     }
     state.relationship.familiarity = clamp(
       state.relationship.familiarity + 0.5, 0, 100);
@@ -388,8 +402,74 @@
     return { state: state, effects: effects };
   }
 
+  /* ---------- raising stats / persistence / migration ---------- */
+  function bumpStats(state, d) {
+    for (var k in d) if (state.stats[k] != null)
+      state.stats[k] = clamp(state.stats[k] + d[k], 0, 100);
+    return state.stats;
+  }
+  function serialize(state) {
+    var copy = JSON.parse(JSON.stringify(state));
+    copy.history = (copy.history || []).slice(-200);
+    copy.episodic = (copy.episodic || []).slice(-500);
+    copy.commonGround = (copy.commonGround || []).slice(-200);
+    copy.ungrounded = (copy.ungrounded || []).slice(-50);
+    return JSON.stringify(copy);
+  }
+  function deserialize(json) {
+    var state = createState();
+    if (!json) return state;
+    try {
+      var s = typeof json === 'string' ? JSON.parse(json) : json;
+      for (var k in state) if (s[k] !== undefined) state[k] = s[k];
+      var d = createState();
+      state.stats = Object.assign(d.stats, s.stats || {});
+      state.profile = Object.assign(d.profile, s.profile || {});
+      state.semantic = Object.assign(d.semantic, s.semantic || {});
+      state.procedural = Object.assign(d.procedural, s.procedural || {});
+      state.relationship = Object.assign(d.relationship, s.relationship || {});
+      state.learned = Object.assign(d.learned, s.learned || {});
+      state.version = 2;
+    } catch (e) { /* corrupted save: fresh state */ }
+    return state;
+  }
+  /* Migrate legacy robot.js state (localStorage pico-state-v1) into
+     the canonical DialogueState. Nothing the user taught is lost:
+     name, likes/dislikes, facts, stats, counts, verbosity, topics. */
+  function migrateLegacy(legacy) {
+    var state = createState();
+    if (!legacy) return state;
+    var s;
+    try { s = typeof legacy === 'string' ? JSON.parse(legacy) : legacy; }
+    catch (e) { return state; }
+    if (s.stats) state.stats = Object.assign(state.stats, s.stats);
+    state.profile.userName = s.userName || null;
+    state.profile.likes = (s.likes || []).slice();
+    state.profile.dislikes = (s.dislikes || []).slice();
+    state.profile.exchanges = s.turns || 0;
+    state.semantic.facts = Object.assign({}, s.facts || {});
+    for (var w in state.semantic.facts)
+      rememberWord(state, w, { definition: state.semantic.facts[w] });
+    state.topicsCount = Object.assign({}, s.topics || {});
+    if (s.lastTopic) pushTopic(state, s.lastTopic, []);
+    state.procedural.verbosity = s.verbosity == null ? 1 : s.verbosity;
+    state.relationship.praiseCount = s.praiseCount || 0;
+    state.relationship.scoldCount = s.scoldCount || 0;
+    state.relationship.affection = state.stats.affection;
+    state.lastSeen = s.lastSeen || null;
+    if (s.pending && s.pending.type === 'teach' && s.pending.key) {
+      addObligation(state, { kind: 'answer', askedBy: 'pico', owedBy: 'user',
+        question: '「' + s.pending.key + '」って何？', expects: 'definition',
+        options: null, topic: s.lastTopic || null,
+        meta: { teachWord: s.pending.key } });
+    }
+    return state;
+  }
+
   return {
     PHASES: PHASES, createState: createState, applyTurn: applyTurn,
+    bumpStats: bumpStats, serialize: serialize, deserialize: deserialize,
+    migrateLegacy: migrateLegacy,
     setPhase: setPhase, resumePhase: resumePhase,
     pushTopic: pushTopic, popTopic: popTopic, currentTopic: currentTopic,
     pendingFor: pendingFor, present: present, accept: accept,

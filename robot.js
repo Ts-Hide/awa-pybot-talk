@@ -438,5 +438,5 @@
     };
   }
 
-  return { createRobot: createRobot, STAGES: STAGES, TOPICS: TOPICS };
+  return { createRobot: createRobot, STAGES: STAGES, TOPICS: TOPICS, KNOWLEDGE: KNOWLEDGE };
 });

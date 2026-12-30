@@ -435,7 +435,11 @@ sequenceDiagram
 修復に失敗し続けたら FallbackResponder へ落とすか、
 「分からない、教えて」と学習ねだりに切り替える（W6の分岐規則）。
 
-### 4.5 ほめ／叱りボタン
+### 4.5 ほめ／叱り（自然言語のみ、ボタン廃止 2026-12-30）
+
+ユーザー決定によりボタンは廃止。「すごいね」等の自然文からほめカードが
+生まれてピコに届き、状態が変わる。以下のシーケンスの入口は
+ButtonInputではなく通常のuserTurn（act=praise/scold）である。
 
 ```mermaid
 sequenceDiagram

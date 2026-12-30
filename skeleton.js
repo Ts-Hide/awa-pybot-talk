@@ -847,7 +847,8 @@
     else if (skel.qtype === 'wh') act.expects = 'free';
     else if (skel.qtype === 'yesno') act.expects = 'yesno';
     var learned = learnFrom(skel);
-    if (learned) act.definition = learned;
+    /* state.js contract: definition:{word, meaning} */
+    if (learned) act.definition = { word: learned.word, meaning: learned.definition };
     var edges = [];
     if (skel.roles.ARG0 && skel.roles.ARG1 &&
         skel.roles.ARG0.text && skel.roles.ARG1.text) {

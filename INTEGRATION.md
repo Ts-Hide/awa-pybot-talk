@@ -129,7 +129,13 @@ state.js の `relationship/semantic/obligations/topicStack/procedural`
 
 ## 段階計画
 
-### Phase 1 — MVP統合（P0のみ）
+### Phase 1 — MVP統合（P0のみ）【実装済み 2026-12-30】
+controller.js（TurnController/ActMapper/Policy）を新設し、index.htmlの
+ピコモードを parser→骨格→DialogueState→Policy→Realizer に配線。
+自分の発話も状態へ戻す自己拘束、状態一本化（pico-state-v2、v1移行）、
+教示の永続化、統合台本 test/integration.test.js（49アサーション）。
+ほめ・叱りボタンは廃止し、自然言語のactカードで駆動する（ユーザー決定）。
+robot.jsはフォールバック＋台詞資産として存続。
 W1→W2→W3/W4→U1→G1/G2/G4→W5/M1/M2/P1→A3→E1、並行してS1確認。
 完了条件：ハンバーグ会話が実働ピコで正しく進む（自分の選択質問への
 答えを受け取り、同じ質問を繰り返さない）。旧45ターン台本＋新規統合

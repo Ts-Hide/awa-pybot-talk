@@ -101,9 +101,27 @@
   #picoHead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
   #picoFace{font-size:22px;color:var(--green);font-family:ui-monospace,Menlo,Consolas,monospace}
   #picoStage{font-size:13px;color:var(--yellow)}
-  .raise-btns{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px}
-  #praiseBtn{color:var(--magenta);border-color:#5a1e4e}
-  #scoldBtn{color:var(--red);border-color:#5a1e1e}
+  .raise-btns{margin-top:10px}
+  .raise-btns .ctl{width:100%}
+  /* skeleton cards reaching Pico */
+  #cardTray{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;min-height:0}
+  .mini-card{border:2px solid var(--line);background:#020403;padding:6px 8px;
+    font-size:12px;line-height:1.5;max-width:100%;
+    animation:cardReach .55s cubic-bezier(.2,1.4,.4,1) both}
+  .mini-card .act{font-family:ui-monospace,Menlo,Consolas,monospace;
+    letter-spacing:.12em;font-weight:bold}
+  .mini-card .slots{color:var(--dim)}
+  .mini-card .slot{color:var(--text);border:1px solid var(--line);
+    padding:0 4px;margin:0 2px;background:#08110b}
+  .mini-card .slot.ghost{border-style:dashed;color:var(--dim)}
+  @keyframes cardReach{
+    0%{transform:translateY(26px) scale(.82);opacity:0}
+    60%{transform:translateY(-4px) scale(1.04);opacity:1}
+    100%{transform:translateY(0) scale(1);opacity:1}}
+  .stat .fill.pulse{animation:statPulse .7s ease-out}
+  @keyframes statPulse{0%{filter:brightness(2.2)}100%{filter:brightness(1)}}
+  #picoFace.react{animation:faceReact .55s ease-out}
+  @keyframes faceReact{0%{transform:scale(1.35)}100%{transform:scale(1)}}
 </style>
 </head>
 <body>
@@ -135,12 +153,12 @@
       <div class="stat"><span>なつき</span><div class="bar"><div class="fill aff" id="stAff"></div></div><span id="stAffV"></span></div>
       <div class="stat"><span>げんき</span><div class="bar"><div class="fill eng" id="stEng"></div></div><span id="stEngV"></span></div>
       <div class="stat"><span>こうきしん</span><div class="bar"><div class="fill cur" id="stCur"></div></div><span id="stCurV"></span></div>
+      <div id="cardTray" aria-label="届いた骨格カード"></div>
       <div class="raise-btns">
-        <button class="ctl" id="praiseBtn" type="button">♥ ほめる</button>
-        <button class="ctl" id="scoldBtn" type="button">✕ しかる</button>
         <button class="ctl" id="resetPicoBtn" type="button">最初から育てる</button>
       </div>
       <p style="font-size:12px;color:var(--dim);line-height:1.7;margin:10px 0 0">
+      ほめ・叱りも言葉で。「すごいね」と言えばほめカードが、「だめだよ」と言えば叱りカードがピコに届きます。
       「〜は〜だよ」と教えると覚えます。知らない言葉は聞き返してきます。
       記憶と成長はこのブラウザに保存されます。</p>
     </div>
@@ -189,8 +207,12 @@
   </footer>
 </div>
 
+<script src="./lexicon.js"></script>
 <script src="./parser.js"></script>
+<script src="./skeleton.js"></script>
+<script src="./state.js"></script>
 <script src="./robot.js"></script>
+<script src="./controller.js"></script>
 <script>
 'use strict';
 /* ================= awa-tts ================= */
@@ -523,21 +545,73 @@ function mzReply(text){
                'なるほど。ぼくの754バイトの声、聞こえてる？','面白いね。その話、続きが気になるなあ。']);
 }
 
-/* ================= ピコ (robot.js) ================= */
-const PICO_KEY = 'pico-state-v1';
-let pico = Pico.createRobot(localStorage.getItem(PICO_KEY));
-function savePico(){ try{ localStorage.setItem(PICO_KEY, pico.serialize()); }catch(_){} }
-function renderPico(){
-  const st = pico.state(), stage = pico.stage();
-  $('picoFace').textContent = pico.face();
-  $('picoStage').textContent = 'ピコ ・ ' + stage.name + '（' + stage.desc + '）・ 会話' + st.turns + '回';
-  const set = (id, v) => { $(id).style.width = v + '%'; $(id + 'V').textContent = v; };
-  set('stMood', st.stats.mood); set('stAff', st.stats.affection);
-  set('stEng', st.stats.energy); set('stCur', st.stats.curiosity);
+/* ================= ピコ (TurnController: parser->skeleton->state->policy) ================= */
+const PICO_KEY_V2 = 'pico-state-v2';
+const PICO_KEY_V1 = 'pico-state-v1';
+function loadPicoState(){
+  const v2 = localStorage.getItem(PICO_KEY_V2);
+  if(v2) return PicoState.deserialize(v2);
+  const v1 = localStorage.getItem(PICO_KEY_V1);   // migrate legacy robot state
+  if(v1) return PicoState.migrateLegacy(v1);
+  return PicoState.createState();
 }
-async function picoSay(reply){
+let pico = PicoController.createTurnController({
+  state: loadPicoState(),
+  onSave: st => { try{ localStorage.setItem(PICO_KEY_V2, PicoState.serialize(st)); }catch(_){} },
+});
+function renderPico(pulse){
+  const vm = pico.view();
+  $('picoFace').textContent = vm.face;
+  $('picoStage').textContent = 'ピコ ・ ' + vm.stage.name + '（' + vm.stage.desc +
+    '）・ 会話' + vm.exchanges + '回';
+  const set = (id, v) => {
+    const el = $(id);
+    el.style.width = v + '%'; $(id + 'V').textContent = v;
+    if(pulse){ el.classList.remove('pulse'); void el.offsetWidth; el.classList.add('pulse'); }
+  };
+  set('stMood', vm.stats.mood); set('stAff', vm.stats.affection);
+  set('stEng', vm.stats.energy); set('stCur', vm.stats.curiosity);
+}
+/* the user's words become skeleton cards and reach Pico */
+function renderCards(cards){
+  const tray = $('cardTray');
+  tray.innerHTML = '';
+  const ACTS = (window.PicoLexicon && PicoLexicon.ACTS) || {};
+  for(const skel of cards){
+    const meta = ACTS[skel.act] || { label: skel.act, color: '#9aa8a0' };
+    const card = document.createElement('div');
+    card.className = 'mini-card';
+    card.style.borderColor = meta.color;
+    const head = document.createElement('span');
+    head.className = 'act'; head.style.color = meta.color;
+    head.textContent = meta.label + 'カード';
+    card.appendChild(head);
+    const slots = document.createElement('span');
+    slots.className = 'slots';
+    const parts = [];
+    for(const role of ['ARG0','ARG1','ARG2']){
+      const v = skel.roles && skel.roles[role];
+      if(v) parts.push({ text: v.zero ? '∅' : v.text, ghost: !!v.zero });
+    }
+    if(skel.predicate && skel.predicate.lemma)
+      parts.push({ text: skel.predicate.lemma, ghost: false });
+    for(const part of parts){
+      const chip = document.createElement('span');
+      chip.className = 'slot' + (part.ghost ? ' ghost' : '');
+      chip.textContent = part.text;
+      slots.appendChild(chip);
+    }
+    if(skel.needsRepair) slots.appendChild(document.createTextNode(' 要修復'));
+    card.appendChild(slots);
+    tray.appendChild(card);
+  }
+  const face = $('picoFace');
+  face.classList.remove('react'); void face.offsetWidth; face.classList.add('react');
+}
+async function picoSay(result){
+  const reply = typeof result === 'string' ? result : result.text;
   addBubble('bot', 'ピコ', reply);
-  savePico(); renderPico();
+  renderPico(true);
   await speakJa(reply.replace(/\s*\([^)]*\)\s*$/, ''));
 }
 
@@ -568,7 +642,9 @@ async function handleUtterance(text){
   try{
     if(mode === 'pico'){
       addBubble('me', 'あなた', text);
-      await picoSay(pico.reply(text));
+      const result = pico.userTurn(text);
+      renderCards(result.cards);
+      await picoSay(result);
     }else if(mode === 'mz'){
       addBubble('me', 'あなた', text);
       const reply = mzReply(text);
@@ -665,13 +741,12 @@ function setMode(m){
 }
 $('modePico').onclick = () => setMode('pico');
 $('modeMz').onclick = () => setMode('mz');
-$('praiseBtn').onclick = async () => { if(!busy){ busy = true; updateControls();
-  try{ await picoSay(pico.praise()); }finally{ busy = false; updateControls(); } } };
-$('scoldBtn').onclick = async () => { if(!busy){ busy = true; updateControls();
-  try{ await picoSay(pico.scold()); }finally{ busy = false; updateControls(); } } };
 $('resetPicoBtn').onclick = () => {
   if(!confirm('ピコの記憶と成長を消して、最初から育て直しますか？')) return;
-  pico.reset(); savePico(); renderPico();
+  pico.reset();
+  try{ localStorage.removeItem(PICO_KEY_V1); }catch(_){}
+  $('cardTray').innerHTML = '';
+  renderPico();
   addBubble('bot', 'ピコ', pico.greeting());
 };
 $('modePyJa').onclick = () => setMode('pyja');
