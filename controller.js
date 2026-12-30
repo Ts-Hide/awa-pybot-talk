@@ -150,8 +150,7 @@
       if (s.subtype === 'identity' && s.roles.ARG0 && s.roles.ARG0.id === 'speaker' &&
           s.roles.ARG1 && s.roles.ARG1.text) {
         var cand = s.roles.ARG1.text.trim().replace(/(さん|くん|ちゃん)$/, '');
-        if (cand && cand.length <= 12 && !NON_NAME.test(cand) &&
-            !/[はがをにへでも]/.test(cand)) out.name = cand;
+        if (cand && cand.length <= 12 && !NON_NAME.test(cand)) out.name = cand;
       }
       if (s.predicate.frame === 'like' && s.roles.ARG1 && s.roles.ARG1.text &&
           s.polarity !== 'negative') out.like = s.roles.ARG1.text;
@@ -163,7 +162,7 @@
               text.match(/^名前は\s*(.{1,12}?)(?:です|だよ|だ|よろしく|覚えてね?)?[。！!]?$/);
       if (m) {
         var c = m[1].trim().replace(/(さん|くん|ちゃん)$/, '');
-        if (c && !NON_NAME.test(c) && !/[はがをにへでも]/.test(c)) out.name = c;
+        if (c && !NON_NAME.test(c)) out.name = c; /* ひでき等、助詞形かなを含む名前を棄却しない */
       }
     }
     return out;

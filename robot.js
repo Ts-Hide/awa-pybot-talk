@@ -235,7 +235,7 @@
           var cand = nm[1].replace(/(さん|くん|ちゃん)$/, '');
           // reject non-names: questions, pronouns, sentences with particles/verbs
           if (!cand || cand.length > 12 || /(何|なん|誰|だれ|私|わたし|あなた|君|好き|嫌い|疲れ|仕事|今日|明日|昨日|覚えて|よろしく|です|ます|する|した|いる|ある|ない|たい|から|けど|ので|って|とは|元気|大丈夫|学生|会社員|日本人|人間|ロボット)/.test(cand)) continue;
-          if (/[はがをにへでも]/.test(cand)) continue;
+          /* ひでき・はなこ等、助詞形かなを含む名前を棄却しない */
           state.userName = cand;
           bump({ affection: 6, mood: 5 });
           out = cand + 'さんだね。覚えたよ、' + cand + 'さん。よろしくね。';

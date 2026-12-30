@@ -146,13 +146,30 @@
   var YES = /^(はい|うん|そう|そうです|そうだよ|うんうん|もちろん|いいよ)/;
   var NO = /^(いいえ|違う|ちがう|そうじゃない|いや)/;
 
+  var NON_NAME = /元気|学生|会社員|疲れ|大丈夫|日本人|人間|ロボット|何|誰|好き|嫌い|仕事|今日|明日|昨日|よろしく|覚えて|です|ます/;
+  function cleanName(c) {
+    if (!c) return null;
+    c = c.trim().replace(/(さん|くん|ちゃん)$/, '');
+    /* particle-shaped kana inside a name （ひでき, はなこ, かえで)
+       are part of the name, not particles: never trim on them */
+    if (!c || c.length > 12 || NON_NAME.test(c)) return null;
+    return c;
+  }
   function extractName(text, skeletons) {
-    var m = text.match(/(?:私の名前は|名前は|私は|ぼくは|わたしは)\s*([^\s、。！？!?]+?)(?:です|だよ|だ|よろしく|覚えて|$)/);
-    if (m && !/元気|学生|会社員|疲れ/.test(m[1])) return m[1];
+    var m = text.match(/(?:私の名前は|名前は|私は|ぼくは|わたしは|僕は)\s*([^\s、。！？!?]+?)(?:[、。\s]*(?:です|だよ|だ|よろしく(?:お願いします)?|覚えて(?:ね|ください)?|と呼んで|って呼んで)|[、。！？!?]*$)/);
+    if (m && cleanName(m[1])) return cleanName(m[1]);
+    m = text.match(/^([^\s、。！？!?]{2,12}?)(?:と|って)呼んで/);
+    if (m && cleanName(m[1])) return cleanName(m[1]);
     for (var i = 0; i < skeletons.length; i++) {
       var s = skeletons[i];
-      if (s.subtype === 'name' && s.roles.ARG1) return s.roles.ARG1.text;
+      if ((s.subtype === 'name' || s.subtype === 'identity') &&
+          s.roles.ARG1 && cleanName(s.roles.ARG1.text))
+        return cleanName(s.roles.ARG1.text);
     }
+    /* bare name answer （ひできだよ / ひできさん / ヒデキ):
+       only consulted in name contexts by callers */
+    m = text.match(/^([ぁ-んァ-ヶ一-龠]{2,12}?)(?:さん|くん|ちゃん)?(?:だよ|です|だ)?[。！!]?$/);
+    if (m && cleanName(m[1])) return cleanName(m[1]);
     return null;
   }
   function definitionOf(text, skeletons) {
@@ -175,6 +192,17 @@
     var acts = skeletons.map(function (s) { return s.act; });
     if (acts.indexOf('question') >= 0 || acts.indexOf('greeting') >= 0 ||
         acts.indexOf('farewell') >= 0)
+      return { verdict: 'unaddressed' };
+    /* topic/free obligations are discharged by a keyword/fragment
+       or a proposition, not by a social act （すごいね / ありがとう
+       does not answer 「どんな話をしようか？」) */
+    if ((pending.expects === 'topic' || pending.expects === 'free') &&
+        acts.some(function (a) {
+          return ['praise', 'scold', 'thanks', 'apology'].indexOf(a) >= 0;
+        }))
+      return { verdict: 'unaddressed' };
+    if (pending.expects === 'topic' && acts.indexOf('ack') >= 0 &&
+        !acts.some(function (a) { return a === 'fragment' || a === 'assert'; }))
       return { verdict: 'unaddressed' };
     switch (pending.expects) {
       case 'choice': {
@@ -251,6 +279,21 @@
     { match: /覚えて/, kind: 'memorize' },
     { match: /教えて|説明して/, kind: 'explain' },
   ];
+
+  /* 返答中の疑問文 -> 義務の推定。質問した以上、次の相手の言葉は
+     その答えとして聞く（自己拘束）。 */
+  function inferQuestion(reply, plan) {
+    if (plan.kind === 're-ask') return null; /* 既存義務の再提示 */
+    var qs = String(reply).match(/[^。！？!?]*[？?]/g) || [];
+    if (!qs.length) return null;
+    var q = qs[qs.length - 1].trim();
+    var expects = /どんな話|何の話|何がいい|話をしようか/.test(q) ? 'topic'
+      : /てもいい|くれる？|いい？|知ってる？/.test(q) ? 'yesno'
+      : 'free';
+    return { expects: expects, text: q,
+             meta: { auto: true, planKind: plan.kind,
+                     stage: plan.kind === 'topic-answer' ? 'detail' : null } };
+  }
 
   function createController(opts) {
     opts = opts || {};
@@ -330,7 +373,8 @@
                                       after: corrected.after });
         else effects.push({ type: 'correction-unclear' });
       } else {
-        if (name && (!pending || pending.expects === 'name' || /名前|私は/.test(text)))
+        if (name && ((pending && pending.expects === 'name') ||
+                     /名前|私は|ぼくは|わたしは|僕は|呼んで/.test(text)))
           state.profile.userName = name;
         if (def) {
           if (state.facts[def.word] && state.facts[def.word] !== def.def)
@@ -359,6 +403,8 @@
       var reply = realize(plan);
       var remind = '';
       if (pending && pending.status === 'open' && pending.unaddressed >= 2 &&
+          ['choice', 'yesno', 'confirm', 'name', 'definition']
+            .indexOf(pending.expects) >= 0 &&
           plan.kind !== 'gentle-remind' && verdict &&
           verdict.verdict === 'unaddressed') {
         remind = ' ところで、' + pending.question + 'ってどう？';
@@ -370,11 +416,19 @@
       var ownSkeletons = Skeleton.analyze(reply);
       state.working.lastOwn = { text: reply, planKind: plan.kind,
         skeleton: ownSkeletons[0] || null, turn: state.turn };
-      if (plan.question) {
-        addObligation(state, { expects: plan.question.expects,
-          options: plan.question.options || null,
-          question: plan.question.text, meta: plan.question.meta || null });
-        effects.push({ type: 'obligation-added', expects: plan.question.expects });
+      /* 一般規則：ピコの質問は挨拶の一部でも必ず義務になる。
+         plan.question が無くても、返答中の疑問文から推定する
+         （re-ask は既存義務の再提示なので二重に立てない）。 */
+      var question = plan.question || inferQuestion(reply, plan);
+      if (question && state.obligations.some(function (o) {
+            return o.status === 'open' && o.expects === question.expects &&
+                   o.question === question.text;
+          })) question = null; /* 同じ質問の義務は二重に立てない */
+      if (question) {
+        addObligation(state, { expects: question.expects,
+          options: question.options || null,
+          question: question.text, meta: question.meta || null });
+        effects.push({ type: 'obligation-added', expects: question.expects });
       }
       if (plan.commitment) {
         state.commitments.push({ id: nextId++, kind: plan.commitment.kind,
@@ -430,15 +484,73 @@
           return { kind: 'accept-answer',
                    matchedOption: answered.verdict.matchedOption };
         if (answered && answered.obligation.expects === 'name' && name)
-          return { kind: 'name-learned', name: name };
+          return { kind: 'name-learned', name: name,
+                   question: { expects: 'topic',
+                               text: '今日はどんな話をしようか？' } };
         if (answered && answered.obligation.expects === 'definition' && learned)
           return { kind: 'learned', learned: learned };
+
+        /* 話題義務へのキーワード返答：断片でも義務を解消し、
+           話題として共通基盤に積んで、その話題で応答する */
+        if (answered && (answered.obligation.expects === 'topic' ||
+            (answered.obligation.expects === 'free' &&
+             answered.obligation.meta && answered.obligation.meta.auto))) {
+          var meta0 = answered.obligation.meta || {};
+          var keyword = text.replace(/[。．.!！?？…]+$/, '')
+            .replace(/^(じゃあ|えっと|うーん|あのね)[、\s]*/, '')
+            .replace(/(の話|について|だよ|です|だ)$/, '').trim();
+          var isKeyword = types.indexOf('fragment') >= 0 &&
+            !/(て|で)$/.test(keyword) &&
+            !CAPABILITY.some(function (cp) { return cp.match.test(text); }) &&
+            !types.some(function (t) {
+              return ['invitation', 'request', 'teach', 'emotion', 'praise',
+                      'scold', 'thanks', 'apology', 'greeting', 'question',
+                      'farewell', 'promise', 'offer'].indexOf(t) >= 0;
+            });
+          if (meta0.stage === 'detail' && isKeyword)
+            return { kind: 'accept-detail', keyword: keyword };
+          if (meta0.stage === 'answer' && isKeyword) {
+            if (/食べ物|料理|ごはん/.test(meta0.topic || '') &&
+                state.profile.likes.indexOf(keyword) < 0)
+              state.profile.likes.push(keyword);
+            return { kind: 'topic-answer', keyword: keyword,
+                     topic: meta0.topic };
+          }
+          if (isKeyword && keyword) {
+            state.working.lastTopic = keyword;
+            var item = present(state, '「' + keyword + '」の話', 'user', mainSkel);
+            item.entities = [keyword];
+            state.ungrounded = state.ungrounded.filter(function (u) { return u !== item; });
+            state.commonGround.push(item);
+            effects.push({ type: 'topic-set', topic: keyword });
+            var follow = /好きな(.+)$/.test(keyword)
+              ? keyword + 'は何？'
+              : /食べ物|料理|ごはん/.test(keyword)
+                ? '好きな食べ物は何？'
+                : keyword + 'のどんなところが好き？';
+            return { kind: 'topic-accepted', keyword: keyword,
+                     question: { expects: 'free', text: follow,
+                       meta: { auto: true, topic: keyword,
+                               stage: /何？$/.test(follow) ? 'answer' : 'detail' } } };
+          }
+          /* proposition answer: topic is implicit, normal flow */
+          if (entities.length) state.working.lastTopic = entities[0];
+        }
 
         if (types.indexOf('praise') >= 0) { bump({ mood: 8, affection: 5 }); return { kind: 'praise' }; }
         if (types.indexOf('scold') >= 0) { bump({ mood: -10, affection: -2 }); return { kind: 'scold' }; }
         if (types.indexOf('thanks') >= 0) { bump({ mood: 4, affection: 3 }); return { kind: 'thanks' }; }
         if (types.indexOf('apology') >= 0) { bump({ mood: 2, affection: 2 }); return { kind: 'apology' }; }
-        if (types.indexOf('greeting') >= 0) return { kind: 'greeting' };
+        if (types.indexOf('greeting') >= 0) {
+          var openC = state.commitments.filter(function (c) {
+            return c.status === 'open';
+          })[0];
+          return { kind: 'greeting',
+                   question: openC
+                     ? { expects: 'free', text: '約束、どうなった？' }
+                     : { expects: 'topic',
+                         text: '今日はどんな話をしようか？' } };
+        }
         if (types.indexOf('farewell') >= 0) return { kind: 'farewell' };
 
         /* 要約要求（ギャップ1） */
@@ -499,14 +611,19 @@
         }
 
         if (learned) return { kind: 'learned', learned: learned };
-        if (name && /名前|私は/.test(text)) return { kind: 'name-learned', name: name };
+        if (name && /名前|私は|ぼくは|わたしは|僕は|呼んで/.test(text))
+          return { kind: 'name-learned', name: name,
+                   question: { expects: 'topic',
+                               text: '今日はどんな話をしようか？' } };
 
         /* 曖昧さ確認（ギャップ4） */
         if (mainSkel && mainSkel.alternatives && mainSkel.alternatives.length &&
             mainSkel.confidence < 0.65 &&
             ['assert', 'teach', 'request'].indexOf(mainSkel.act) >= 0 &&
             state.turn - state.working.lastConfirmTurn >= 3 &&
-            state.verbosity > 0 && !pending) {
+            state.verbosity > 0 &&
+            (!pending || pending.expects === 'topic' ||
+             pending.expects === 'free')) {
           var rq = Skeleton.repairQuestion(mainSkel);
           if (rq) {
             state.working.lastConfirmTurn = state.turn;
@@ -614,11 +731,19 @@
             return 'そっか、じゃあそのまま聞くね。';
           case 'confirm-ambiguity':
             return plan.repairQuestion;
+          case 'topic-accepted':
+            return '「' + plan.keyword + '」の話だね。' + plan.question.text;
+          case 'topic-answer':
+            return '「' + plan.keyword + '」なんだね。覚えておくよ。' +
+              'どんなところが好き？';
+          case 'accept-detail':
+            return '「' + plan.keyword + '」なんだね、なるほど。';
           case 'accept-answer':
             acceptGround(state, 'user');
             return (plan.matchedOption || 'そう') + 'なんだね。覚えておくよ。';
           case 'name-learned':
-            return plan.name + 'さんだね。よろしく！覚えたよ。';
+            return plan.name + 'さんだね。よろしく！覚えたよ。' +
+              '今日はどんな話をしようか？';
           case 'learned':
             bump({ mood: 3, curiosity: 2 });
             return '「' + plan.learned.word + '」は「' + plan.learned.def +
@@ -751,6 +876,7 @@
         commitments: state.commitments.filter(function (c) {
           return c.status === 'open';
         }).map(function (c) { return { kind: c.kind, text: c.text }; }),
+        lastTopic: state.working.lastTopic,
         turn: state.turn,
       };
     }
@@ -766,8 +892,16 @@
             '話しかけたり、教えてくれたり、言葉でほめたり叱ったりしてね。' +
             'まず、あなたの名前を教えて？';
         }
+        state.working.lastOwn = { text: '今日はどんな話をしようか？',
+          planKind: 'greeting', skeleton: null, turn: state.turn };
+        if (!state.obligations.some(function (o) {
+              return o.status === 'open' && o.expects === 'topic';
+            }))
+          addObligation(state, { expects: 'topic',
+                                 question: '今日はどんな話をしようか？' });
         return 'ただいま' + (state.profile.userName
-          ? '、' + state.profile.userName + 'さん' : '') + '。覚えてるよ。';
+          ? '、' + state.profile.userName + 'さん' : '') +
+          '。覚えてるよ。今日はどんな話をしようか？';
       },
       view: viewModel,
       state: function () { return state; },

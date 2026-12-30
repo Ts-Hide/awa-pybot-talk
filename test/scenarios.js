@@ -45,4 +45,9 @@ module.exports = [
     expectPlan: ['name-learned', 'thanks', 'apology'] },
   { name: 'like-memory', turns: [NAME, 'ラーメンが好き'],
     expectPlan: ['name-learned', null] },
+  { name: 'greeting-topic-keyword', turns: ['ひできだよ', 'こんにちは',
+      '好きな食べ物', 'ラーメン'],
+    expectPlan: ['name-learned', 'greeting', 'topic-accepted', 'topic-answer'],
+    expectIncludes: ['ひできさん', 'どんな話をしようか？',
+                     '好きな食べ物は何？', 'ラーメン'] },
 ];

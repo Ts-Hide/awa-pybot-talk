@@ -117,6 +117,15 @@
       var cands = FORM_INDEX[core.slice(-len)];
       if (!cands) continue;
       var prefix = core.slice(0, core.length - len);
+      /* masu-stem must not eat the tail of an unknown word:
+         ひでき is a name, not ひ + でき (stem of できる).
+         A stem match whose preceding segment (after the last
+         particle) is a single kana is a word-internal split. */
+      if (cands[0].form.aspect === 'stem' && prefix) {
+        var seg = prefix.split(/[はがをにでへとも]/).pop();
+        if (seg.length === 1 && /[ぁ-んァ-ヶ]/.test(seg) && !NOUN_CLASS[seg])
+          continue;
+      }
       var chosen = cands[0];
       if (!boundary(prefix)) {
         for (var i = 0; i < cands.length; i++) {
@@ -400,6 +409,11 @@
       }
     }
 
+    /* name introduction tail: 私はひでき、よろしく（お願いします）
+       — the greeting tail is not part of the name */
+    if (/^(私|ぼく|僕|わたし)(の名前)?は/.test(core))
+      core = core.replace(/(よろしく(お願いします)?|覚えてね?)$/, '');
+
     var pred = findPredicate(core);
     if (!pred) {
       /* zero copula: XはY (だ/です omitted, common in casual speech) */
@@ -499,6 +513,10 @@
       var hi = prefix.indexOf('は');
       phrases = [{ text: prefix.slice(0, hi), particle: 'は' },
                  { text: prefix.slice(hi + 1), particle: null }];
+    } else if (entry.kind === 'copula') {
+      /* bare complement is one word: do not split particle-shaped
+         kana inside it （ひできです / かえでです, not ひ+で+き) */
+      phrases = prefix ? [{ text: prefix, particle: null }] : [];
     } else phrases = casePhrases(prefix);
     var topic = null;
     var ADVERBS = ['もう','まだ','すぐ','ちょっと','とても','すごく','たくさん','少し',
