@@ -222,4 +222,10 @@ const covered = everyday.filter(function (t) {
 console.log('everyday coverage: ' + covered + '/' + everyday.length);
 ok(covered / everyday.length >= 0.95, 'everyday coverage >=95%');
 
+/* NUCC backchannel variants (repetition / prolongation) */
+['うんうん','そうそうそう','へえー','うーん','ふーん','あそう','ほんと','あー','そっかー','まじで','確かに'].forEach(function (t) {
+  const r = K.analyze(t)[0];
+  ok(r.act === 'ack' && !r.needsRepair, 'ack variant: ' + t);
+});
+
 console.log('skeleton.test.js: ' + n + ' assertions passed');
