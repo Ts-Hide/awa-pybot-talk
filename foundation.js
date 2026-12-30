@@ -258,6 +258,8 @@
   function findGround(state, q) {
     var hits = state.commonGround.filter(function (g) {
       if (g.superseded) return false;
+      if (g.skeleton && g.skeleton.act === 'question') return false;
+      if (/[？?]$|覚えていますか|何ですか/.test(String(g.text || ''))) return false;
       if (q.entity && g.entities.indexOf(q.entity) < 0) return false;
       if (q.frame && (!g.skeleton || g.skeleton.predicate.frame !== q.frame)) return false;
       return true;
@@ -967,7 +969,8 @@
        だけ訂正として読む（「雨じゃなくて雪がいい」等の好み表明を
        誤って訂正にしないため）。 */
     var corrBody = text.replace(
-      /^(すみません|ごめんなさい|ごめん|申し訳ありません)[、\s]*/, '');
+        /^(話を戻すと|さっきの話だけど|ところで|さて)[、\s]*/, '')
+      .replace(/^(すみません|ごめんなさい|ごめん|申し訳ありません)[、\s]*/, '');
     var corr = null, corrOld = null, corrNew = null;
     var mCorr = corrBody.match(
         /^(?:あ[、\s]*)?(?:違う|ちがう)(?:のです|んです|です|だ)?[、\s]*(.+)$/) ||
@@ -1009,7 +1012,7 @@
       acts.push({ type: s.act, skeleton: s, text: s.surface || text });
     });
     /* 約束・申し出の表層パターン補完 */
-    if (/てあげる|見せてあげる|あげるね/.test(text) &&
+    if (/てあげる|見せてあげる|あげるね|今度[^。]*?(持ってくる|持っていく|買ってくる|送る|見せる|連れて行く)(ね|よ)?$|持ってくるね|買ってくるね/.test(text) &&
         !acts.some(function (a) { return a.type === 'promise'; }))
       acts.push({ type: 'promise', text: text, skeleton: skeletons[0] });
     if (/てあげようか|手伝おうか/.test(text))
@@ -1294,7 +1297,7 @@
               });
               skel2.surface = replacedText;
             }
-            var cItem2 = present(state, replacedText, 'user', skel2);
+            var cItem2 = present(state, replacedText, 'user', skel2); cItem2.corrected = true;
             state.ungrounded = state.ungrounded.filter(function (u) {
               return u !== cItem2;
             });
@@ -1346,7 +1349,7 @@
           if (replaced) {
             var cItem = present(state,
               Skeleton.generate(cs) || text.replace(/^[^、]+、/, ''),
-              'user', cs);
+              'user', cs); cItem.corrected = true;
             state.ungrounded = state.ungrounded.filter(function (u) {
               return u !== cItem;
             });
@@ -1376,8 +1379,10 @@
         if (s.predicate && s.predicate.frame === 'like' && s.roles.ARG1 &&
             s.roles.ARG1.text && s.polarity !== 'negative') {
           /* 主題助詞の混入（「は夕顔の巻」）を記憶に定着させない */
-          var like = s.roles.ARG1.text.replace(/^[はがもを]+/, '').trim();
-          if (like && state.profile.likes.indexOf(like) < 0)
+          var like = s.roles.ARG1.text.replace(/^[はがもを]+/, '').trim()
+            .replace(/^(話を戻すと|ところで)[、\s]*/, '');
+          if (like && !/^(話|こと|もの|感じ|ところ)$/.test(like) &&
+              !/味$/.test(like) && state.profile.likes.indexOf(like) < 0)
             state.profile.likes.push(like);
         }
       });
@@ -1481,8 +1486,24 @@
       /* learned ground cap: compress by superseding oldest propositions */
       if (learnedCfg.groundCap) {
         var live = state.commonGround.filter(function (g) { return !g.superseded; });
-        for (var gi = 0; gi < live.length - learnedCfg.groundCap; gi++)
-          live[gi].superseded = true;
+        if (live.length > learnedCfg.groundCap) {
+          var scoreOf = function (g, idx) {
+            var sc = idx; /* recency */
+            if (g.corrected) sc += 1000;
+            if (g.skeleton && g.skeleton.act === 'teach') sc += 500;
+            (g.entities || []).forEach(function (e) {
+              if (state.facts[e] || state.profile.likes.indexOf(e) >= 0) sc += 300;
+              if (e === currentTopic(state)) sc += 200;
+            });
+            if (g.skeleton && g.skeleton.modifiers &&
+                (g.skeleton.modifiers.place || g.skeleton.modifiers.time)) sc += 100;
+            return sc;
+          };
+          live.map(function (g, idx) { return { g: g, sc: scoreOf(g, idx) }; })
+            .sort(function (a, b) { return a.sc - b.sc; })
+            .slice(0, live.length - learnedCfg.groundCap)
+            .forEach(function (x) { x.g.superseded = true; });
+        }
         /* superseded の剪定（ISSUES 課題7）: 直近 groundCap 件だけ残す。
            live は不変なので想起・要約の材料は減らない。 */
         var dead = state.commonGround.filter(function (g) { return g.superseded; });
@@ -1717,7 +1738,29 @@
             return { kind: 'recall-name' };
           var factWord = findFactKeyInText(state, text);
           if (factWord) return { kind: 'recall-fact', word: factWord };
-          var gHit = entities.map(function (e) {
+          if (/どこ/.test(text)) {
+            var placeHits = state.commonGround.concat(state.ungrounded)
+              .filter(function (g) {
+                return !g.superseded && g.skeleton &&
+                  g.skeleton.act !== 'question' &&
+                  ((g.skeleton.modifiers && g.skeleton.modifiers.place) ||
+                   /に行きました|へ行きました|に行った|へ行った|行った|行きました/.test(g.text)) &&
+                  (!/昨日/.test(text) || /昨日/.test(g.text) ||
+                   (g.skeleton.modifiers && g.skeleton.modifiers.time &&
+                    /昨日/.test(g.skeleton.modifiers.time.text)));
+              });
+            if (placeHits.length) {
+              var pg = placeHits[placeHits.length - 1];
+              var pslot = pg.skeleton.modifiers && pg.skeleton.modifiers.place
+                ? pg.skeleton.modifiers.place.text
+                : (pg.text.match(/([^、。\s]+?)(?:に|へ)(?:行きました|行った)/) || [])[1];
+              return { kind: 'recall-answer', ground: pg, slot: pslot,
+                       wh: 'place', entity: pslot };
+            }
+          }
+          var gHit = entities.filter(function (e) {
+            return ['昨日','今日','明日','話','戻す'].indexOf(e) < 0;
+          }).map(function (e) {
             return findGround(state, { entity: e });
           }).filter(Boolean)[0];
           if (gHit) return { kind: 'recall-answer', ground: gHit,
@@ -1896,11 +1939,21 @@
           if (entities[e].length < 2 || /(て|で|…)$/.test(entities[e]) ||
               !cleanEntityCandidate(entities[e]))
             continue;
+          if (['話','戻す','ヒント','こと','もの'].indexOf(entities[e]) >= 0) continue;
           var g = findGround(state, { entity: entities[e] });
           var lm = lastMentioned(state, entities[e]);
-          if (g && lm !== null && state.turn - lm >= 3 &&
-              entities[e] !== currentTopic(state))
+          var lastRef = state.working.lastRecallRef || {};
+          var repeated = state.history.some(function (h) {
+            return h.speaker === 'user' && h.text === text &&
+              state.turn - h.turn <= 12;
+          });
+          if (g && lm !== null && state.turn - lm >= 6 && !repeated &&
+              !(lastRef.entity === entities[e] &&
+                state.turn - lastRef.turn < 12) &&
+              entities[e] !== currentTopic(state)) {
+            state.working.lastRecallRef = { entity: entities[e], turn: state.turn };
             return { kind: 'recall-reference', entity: entities[e], ground: g };
+          }
         }
 
         /* 主張の復唱（echo-assert）。低確信度・取り違え兆候の
@@ -2282,6 +2335,9 @@
         userName: state.profile.userName,
         likes: state.profile.likes.slice(),
         facts: clone(state.facts),
+        groundLive: state.commonGround.filter(function (g) {
+          return !g.superseded; }).length,
+        groundTotal: state.commonGround.length,
         commonGround: recentGround(state, 8).map(function (g) {
           return { text: g.text, turn: g.turn, entities: g.entities };
         }),

@@ -178,3 +178,10 @@ facts 1,119→1,110。全9スイート通過（foundation 152 assertions）、
 残課題: 場所想起が訂正前・無関係の共通基盤を引く、
 recall-reference過剰発火、likes汚染（話・黒糖味）、
 共通基盤上限8の頭打ち、約束取りこぼし。
+
+## 知識教師残課題対応（2026-12-30 夜）
+詳細は KNOWLEDGE_TEACHER.md。場所想起・recall-reference抑制・
+likes汚染・共通基盤優先保持と実件数表示・約束捕捉を実装。
+アジェンダ71/71、想起15/15、commitments3、groundLive30。
+JDD/NUCC指標不変、全9スイート通過（foundation 164）。
+次: 話題スタック汚染、ピコ質問頻度、復唱表面、要約偏り。

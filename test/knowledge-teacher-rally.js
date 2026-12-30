@@ -209,12 +209,12 @@ async function run() {
       ' スタック=[' + (v.topicStack || []).map(t => t.topic).join('→') + ']' +
       ' facts=' + Object.keys(v.facts).length +
       ' likes=' + JSON.stringify(v.likes) +
-      ' ground=' + v.commonGround.length +
+      ' ground=' + (v.groundLive!=null?v.groundLive:v.commonGround.length) +
       ' commitments=' + v.commitments.length);
     if (M.turns % 25 === 0) {
       M.samples.push({ turn: M.turns, obligations: v.obligations.length,
         stackDepth: (v.topicStack || []).length,
-        ground: v.commonGround.length,
+        ground: (v.groundLive!=null?v.groundLive:v.commonGround.length),
         facts: Object.keys(v.facts).length,
         commitments: v.commitments.length });
     }
@@ -314,7 +314,7 @@ async function run() {
   out.push('最終状態: 名前=' + finalView.userName +
     ' facts=' + JSON.stringify(finalView.facts) +
     ' likes=' + JSON.stringify(finalView.likes) +
-    ' ground=' + finalView.commonGround.length +
+    ' ground=' + (finalView.groundLive!=null?finalView.groundLive:finalView.commonGround.length) +
     ' commitments=' + finalView.commitments.length +
     ' 義務残=' + finalView.obligations.length +
     ' スタック=[' + (finalView.topicStack || []).map(t => t.topic).join('→') + ']');
@@ -323,7 +323,7 @@ async function run() {
   fs.writeFileSync(dest, out.join('\n') + '\n');
   console.log(JSON.stringify(M, null, 2));
   console.log('final:', finalView.userName, JSON.stringify(finalView.facts),
-    JSON.stringify(finalView.likes), 'ground', finalView.commonGround.length,
+    JSON.stringify(finalView.likes), 'ground', (finalView.groundLive!=null?finalView.groundLive:finalView.commonGround.length),
     'oblig', finalView.obligations.length);
 }
 

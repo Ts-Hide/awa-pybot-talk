@@ -441,4 +441,31 @@ r = c25.userTurn('話を戻すと');
 ok(r.plan.kind === 'topic-return' || r.plan.kind === 'topic-return-none',
    'bare return still topic return: ' + r.plan.kind);
 
+
+/* 知識教師残課題: 訂正接頭句・場所想起・likes汚染・約束・再言及抑制 */
+var c26 = F.createController();
+c26.greeting(); c26.userTurn('アオイと申します'); c26.userTurn('山の話がいいです');
+c26.userTurn('話を戻すと、昨日は車山に行きました');
+r = c26.userTurn('話を戻すと、すみません、車山ではなく霧ヶ峰でした');
+ok(r.plan.kind !== 'apology', 'correction after return prefix not apology: '+r.plan.kind);
+r = c26.userTurn('昨日どこへ行ったか覚えていますか');
+ok(r.text.indexOf('霧ヶ峰') >= 0 && r.text.indexOf('車山') < 0,
+   'place recall returns corrected place: ' + r.text);
+c26.userTurn('話を戻すと、温泉も好きです');
+ok(c26.view().likes.indexOf('話') < 0, 'likes excludes generic hanashi');
+c26.userTurn('温泉まんじゅうは黒糖味が好きです');
+ok(c26.view().likes.indexOf('黒糖味') < 0, 'likes excludes flavour attribute');
+r = c26.userTurn('今度、温泉まんじゅうを持ってくるね');
+eq(r.plan.kind, 'promise-accept', 'future bring promise captured');
+ok(c26.view().commitments.some(function(c){return /温泉まんじゅう/.test(c.text);}),
+   'promise commitment stored');
+var c27 = F.createController();
+c27.greeting(); c27.userTurn('タクヤです'); c27.userTurn('山の話をしましょう');
+c27.userTurn('山の空気は冷たくて気持ちいいです');
+c27.userTurn('仕事は事務です'); c27.userTurn('趣味は写真です');
+c27.userTurn('天気は晴れです'); c27.userTurn('お茶を飲みました');
+r = c27.userTurn('山の空気は冷たくて気持ちいいです');
+ok(r.plan.kind !== 'recall-reference', 'repeated exact utterance not recall-reference: '+r.plan.kind);
+ok(typeof c27.view().groundLive === 'number', 'view exposes groundLive count');
+
 console.log('foundation.test.js: ' + n + ' assertions passed');

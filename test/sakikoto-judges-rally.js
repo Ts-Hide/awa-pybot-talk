@@ -69,7 +69,7 @@ const UTTERANCES = [
       ' facts=' + JSON.stringify(v.facts) +
       ' likes=' + JSON.stringify(v.likes) +
       ' commitments=' + v.commitments.length +
-      ' ground=' + v.commonGround.length +
+      ' ground=' + (v.groundLive!=null?v.groundLive:v.commonGround.length) +
       ' stats=' + JSON.stringify(v.stats));
   }
 })().catch(e => { console.error(e); process.exit(1); });
