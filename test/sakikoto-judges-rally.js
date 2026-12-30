@@ -1,6 +1,6 @@
 /* sakikoto-judges-rally.js — 咲琴25ターンを判定機アンサンブル経由で再生。
    投票カードを foundation へ注入し、応答は投票結果で決まる。
-   実行: node test/sakikoto-judges-rally.js > sakikoto_judges_rally_v4.txt */
+   実行: node test/sakikoto-judges-rally.js > sakikoto_judges_rally_v5.txt */
 'use strict';
 const F = require('../foundation.js');
 const J = require('../judges.js');
@@ -36,9 +36,9 @@ const UTTERANCES = [
 (async () => {
   const c = F.createController();
   const ens = J.createEnsemble(); /* 規則のみ（埋め込みはVM到達不可） */
-  console.log('咲琴×ピコ 会話ラリー v4（話題スタック＋judges、Node実行）');
-  console.log('条件: 前回 sakikoto_judges_rally_v3.txt と同じ咲琴発話25ターン・同じ順序。');
-  console.log('変更: 話題スタック（現在の話題=先頭、転換はpush、小話題は親の下、戻り発話でpop、要約はスタック経路）。');
+  console.log('咲琴×ピコ 会話ラリー v5（話題スタック＋judges＋表層Lint、Node実行）');
+  console.log('条件: 前回 sakikoto_judges_rally_v4.txt と同じ咲琴発話25ターン・同じ順序。');
+  console.log('変更: 表層Lint（lint.js）を Realizer 出力に適用。ですんだね/ますんだね/助詞混入等を決定的に修正し、修正は［lint］行に記録。');
   console.log('判定機: 規則6種のみ。埋め込み判定機はVMからCDN到達不可のため未使用。');
   console.log('');
   console.log('ピコ: ' + c.greeting());
@@ -57,6 +57,9 @@ const UTTERANCES = [
         ? 'null(単独投票)' : r.combined.margin.toFixed(3)) +
       ' disagree=' + r.combined.disagree + ' ambiguous=' + r.ambiguous);
     console.log('ピコ: ' + reply.text);
+    if (reply.lint && reply.lint.fixes.length)
+      console.log('［lint］' + reply.lint.fixes.map(f =>
+        f.rule + ': 「' + f.before + '」→「' + f.after + '」').join(' / '));
     console.log('［plan］' + reply.plan.kind +
       ' ［effects］' + JSON.stringify(reply.effects));
     console.log('［状態］名前=' + (v.userName || '（未）') +

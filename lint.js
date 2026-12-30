@@ -1,0 +1,152 @@
+/* lint.js — 生成文の表層 Lint（決定的・意味保存のみ）。
+   骨格→表層生成や復唱テンプレートが生む「ですんだね」「は夕顔の巻が」
+   のような表層の崩れを、規則で検出して自動修正する層。
+   LLM 校正の前段: 決定的で検査可能、確信が持てなければ原文を残す。
+   入力: 生成文 (+任意 context {plan, skeleton, userName, echo})
+   出力: {text, fixes:[{rule,before,after}]}
+   UMD: browser (window.PicoLint) and Node (module.exports). */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.PicoLint = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  /* 連用形の末尾かな -> 終止形の末尾かな（飲みます->飲む 等）。
+     一段動詞（食べます->食べる）は末尾が え/い 段で判別できないため、
+     ここでは五段の い段->う段 のみ扱い、それ以外は「る」を付ける
+     （食べます: べ+る、見ます: 見+る は誤るので漢字語幹は対象外）。 */
+  var I_TO_U = { 'い': 'う', 'き': 'く', 'ぎ': 'ぐ', 'し': 'す', 'ち': 'つ',
+                 'に': 'ぬ', 'び': 'ぶ', 'み': 'む', 'り': 'る' };
+  /* ます形 -> 終止形。確信が持てない形は null（原文を残す）。 */
+  var MASU_EXCEPTIONS = { '起き': '起きる', '着': '着る', '見': '見る',
+    '寝': '寝る', '居': '居る', '借り': '借りる',
+    '足り': '足りる', '来': '来る' };
+  function masuToPlain(stem) {
+    for (var k in MASU_EXCEPTIONS)
+      if (stem.slice(-k.length) === k)
+        return stem.slice(0, -k.length) + MASU_EXCEPTIONS[k];
+    if (/し$/.test(stem)) return stem.slice(0, -1) + 'する';      /* します/眺めたりします */
+    if (/き$/.test(stem) && stem.length <= 2) return stem.slice(0, -1) + 'くる'; /* 来ます/きます */
+    if (/あり$/.test(stem)) return stem.slice(0, -2) + 'ある';    /* あります */
+    if (/おり$/.test(stem)) return stem.slice(0, -2) + 'いる';    /* おります */
+    var last = stem.charAt(stem.length - 1);
+    if (I_TO_U[last]) return stem.slice(0, -1) + I_TO_U[last];    /* 飲みます->飲む */
+    if (/[えけげせてでねへべぺめれ]/.test(last)) return stem + 'る'; /* 食べます->食べる */
+    return null;
+  }
+
+  /* 規則表。各規則は apply(text, ctx) -> newText。
+     順序が意味を持つ（丁寧形の複合形を先に、単純形を後に）。 */
+  var RULES = [
+    { id: 'polite-nda-complex',
+      desc: '丁寧形＋んだね の複合崩れ（ておりますんだ/ていましたんだ/ましたんだ）',
+      apply: function (t) {
+        return t
+          .replace(/ておりますんだ/g, 'ているんだ')
+          .replace(/ておりましたんだ/g, 'ていたんだ')
+          .replace(/ていましたんだ/g, 'ていたんだ')
+          .replace(/てましたんだ/g, 'てたんだ')
+          .replace(/ましたんだ/g, 'たんだ')
+          .replace(/でしたんだ/g, 'だったんだ')
+          .replace(/んですんだ/g, 'んだ');
+      } },
+    { id: 'polite-desu-nda',
+      desc: 'ですんだね -> なんだね（名詞・形容詞述語の復唱）',
+      apply: function (t) {
+        return t.replace(/たいですんだ/g, 'たいんだ')
+                .replace(/ですんだ/g, 'なんだ')
+                .replace(/ですだね/g, 'だね');
+      } },
+    { id: 'polite-masu-nda',
+      desc: 'ますんだね -> 終止形＋んだね（飲みますんだ->飲むんだ）',
+      apply: function (t) {
+        return t.replace(/([^\s、。！？「」]{1,12}?)ますんだ/g, function (m, stem) {
+          var plain = masuToPlain(stem);
+          return plain ? plain + 'んだ' : m;
+        }).replace(/([^\s、。！？「」]{1,12}?)ますだね/g, function (m, stem) {
+          var plain = masuToPlain(stem);
+          return plain ? plain + 'んだね' : m;
+        });
+      } },
+    { id: 'particle-contamination',
+      desc: '助詞の混入・重複（は夕顔の巻が/もすが好き/はは）',
+      apply: function (t) {
+        return t
+          /* 文頭・読点直後の余分な「は」（後ろに「が」主格が続く場合のみ） */
+          .replace(/(^|[、。])は(?=[^、。！？]{1,20}が)/g, '$1')
+          /* 「もすが好き」型: ですが の断片が好悪述語に混入 */
+          .replace(/([もは])すが(?=好き|嫌い|苦手)/g, '$1')
+          /* 同一助詞の連続（はは/がが/をを） */
+          .replace(/はは/g, 'は').replace(/がが/g, 'が').replace(/をを/g, 'を');
+      } },
+    { id: 'nda-duplication',
+      desc: 'んだ の重複（んだんだね/だんだね）',
+      apply: function (t) {
+        return t.replace(/なんだなんだ/g, 'なんだ')
+                .replace(/んだんだ/g, 'んだ')
+                .replace(/ながらだんだ/g, 'ながらなんだ')
+                .replace(/ことだんだ/g, 'ことなんだ');
+      } },
+    { id: 'echo-polite-final',
+      desc: '復唱・要約文中の丁寧な文末をピコの常体に正規化（echo 文脈のみ）',
+      echoOnly: true,
+      apply: function (t) {
+        return t
+          .replace(/ております(?=[。！？]|$)/g, 'ている')
+          .replace(/ておりました(?=[。！？]|$)/g, 'ていた')
+          .replace(/ていました(?=[。！？]|$)/g, 'ていた')
+          .replace(/ました(?=[。！？]|$)/g, 'た')
+          .replace(/でした(?=[。！？]|$)/g, 'だった')
+          .replace(/たいです(?=[。！？]|$)/g, 'たい')
+          .replace(/です(?=[。！？]|$)/g, 'だ')
+          .replace(/([^\s、。！？「」]{1,12}?)ます(?=[。！？]|$)/g,
+            function (m, stem) {
+              var plain = masuToPlain(stem);
+              return plain || m;
+            });
+      } },
+    { id: 'echo-first-person',
+      desc: '復唱文中の相手の一人称を名前へ（私は->咲琴さんは、echo+名前ありのみ）',
+      echoOnly: true,
+      apply: function (t, ctx) {
+        if (!ctx.userName) return t;
+        var nm = ctx.userName + 'さん';
+        return t.replace(/私は/g, nm + 'は')
+                .replace(/私の/g, nm + 'の')
+                .replace(/私も/g, nm + 'も');
+      } },
+    { id: 'punctuation',
+      desc: '句読点の重複・衝突（。。/、、/？。）',
+      apply: function (t) {
+        return t.replace(/。。+/g, '。').replace(/、、+/g, '、')
+                .replace(/？。/g, '？').replace(/！。/g, '！')
+                .replace(/、。/g, '。');
+      } },
+  ];
+
+  /* echo 文脈とみなす plan（相手の文を復唱・要約する生成） */
+  var ECHO_PLANS = ['echo-assert', 'receive-assert', 'summary',
+                    'confirm-accepted', 'recall-reference', 'rephrase'];
+
+  function lint(text, context) {
+    var ctx = context || {};
+    var planKind = ctx.plan && (ctx.plan.kind || ctx.plan);
+    var echo = ctx.echo === true ||
+      (planKind && ECHO_PLANS.indexOf(planKind) >= 0);
+    var out = String(text == null ? '' : text);
+    var fixes = [];
+    RULES.forEach(function (rule) {
+      if (rule.echoOnly && !echo) return;
+      var before = out;
+      out = rule.apply(out, ctx);
+      if (out !== before)
+        fixes.push({ rule: rule.id, before: before, after: out });
+    });
+    return { text: out, fixes: fixes };
+  }
+
+  return { lint: lint, rules: RULES.map(function (r) {
+             return { id: r.id, desc: r.desc, echoOnly: !!r.echoOnly };
+           }),
+           ECHO_PLANS: ECHO_PLANS };
+});

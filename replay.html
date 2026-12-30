@@ -215,6 +215,7 @@
 <script src="./parser.js"></script>
 <script src="./lexicon.js"></script>
 <script src="./skeleton.js"></script>
+<script src="./lint.js"></script>
 <script src="./foundation.js"></script>
 <script src="./judges.js"></script>
 <script>
@@ -331,7 +332,9 @@
               votes: jr.votes, combined: jr.combined,
               ambiguous: jr.ambiguous,
               userCards: r.userCards, picoCards: r.picoCards,
-              reply: r.text, plan: r.plan, effects: r.effects,
+              reply: r.text, rawReply: r.rawText || r.text,
+              lint: r.lint || { fixes: [] },
+              plan: r.plan, effects: r.effects,
               verdict: r.verdict || null,
               pendingBefore: pendingBefore,
               viewBefore: viewBefore, viewAfter: clone(r.view)
@@ -482,6 +485,13 @@
     if (ph >= 5) {
       html += '<div class="who2">ピコ（再実行の返答）</div>' +
         '<div class="bubble pico">' + esc(s.reply) + '</div>' +
+        (s.lint && s.lint.fixes && s.lint.fixes.length
+          ? '<div class="small" style="margin-top:6px">表層Lint: ' +
+            s.lint.fixes.map(function (f) {
+              return esc(f.rule) + '「' + esc(f.before) + '」→「' +
+                esc(f.after) + '」';
+            }).join('<br>') + '</div>'
+          : '') +
         (s.picoCards && s.picoCards.length
           ? '<div class="cards">' + s.picoCards.map(cardHtml).join('') + '</div>'
           : '') +

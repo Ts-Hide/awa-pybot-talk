@@ -7,9 +7,12 @@
    UMD: browser (window.PicoFoundation) and Node (module.exports). */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./parser.js'), require('./skeleton.js'));
-  } else root.PicoFoundation = factory(root.PicoParser, root.PicoSkeleton);
-})(typeof self !== 'undefined' ? self : this, function (Parser, Skeleton) {
+    module.exports = factory(require('./parser.js'), require('./skeleton.js'),
+                             require('./lint.js'));
+  } else root.PicoFoundation = factory(root.PicoParser, root.PicoSkeleton,
+                                       root.PicoLint);
+})(typeof self !== 'undefined' ? self : this,
+   function (Parser, Skeleton, Lint) {
   'use strict';
 
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
@@ -862,6 +865,19 @@
       }
       reply += remind;
 
+      /* --- 表層 Lint（lint.js）: 生成文の崩れを決定的に直す。
+         意味は変えず、確信が持てない形は原文を残す。修正は
+         effects と戻り値 lint に記録し、再生ビューアで見える。 --- */
+      var rawReply = reply;
+      var lintResult = Lint && Lint.lint
+        ? Lint.lint(reply, { plan: plan, skeleton: mainSkel,
+                             userName: state.profile.userName })
+        : { text: reply, fixes: [] };
+      reply = lintResult.text;
+      if (lintResult.fixes.length)
+        effects.push({ type: 'lint', fixes: lintResult.fixes.map(
+          function (f) { return f.rule; }) });
+
       /* --- 自分の発話を状態へ登録（自己拘束の本体） --- */
       var ownSkeletons = Skeleton.analyze(reply);
       state.working.lastOwn = { text: reply, planKind: plan.kind,
@@ -902,7 +918,8 @@
       }
       onSave(state);
 
-      return { text: reply, userCards: skeletons, picoCards: ownSkeletons,
+      return { text: reply, rawText: rawReply, lint: lintResult,
+               userCards: skeletons, picoCards: ownSkeletons,
                acts: acts, effects: effects, plan: plan,
                verdict: verdict, view: viewModel() };
 
