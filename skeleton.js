@@ -331,6 +331,13 @@
        (emotion/teach/invitation/offer) are set from the frame. */
     var ACT_PATTERNS = [
       ['farewell', /^(さようなら|またね|じゃあね|おやすみ(なさい)?|バイバイ|行ってきます|行ってらっしゃい|ただいま|おかえり)/],
+      /* 別れの言い回し拡充（PERSONA 課題7）: では、また明日 /
+         また明日ね、続き話そう / また明日、続きをお話ししましょう。
+         「また今度誘って」等の依頼は含めない（続き・話そう系のみ）。 */
+      ['farewell', /^(では|じゃあ|それでは)(また(明日|あとで|今度|来週)?(ね|な|よ)?|失礼します|おやすみ(なさい)?|さようなら)/],
+      ['farewell', /^また(明日|あとで|今度|来週)(ね|な|よ)?(続き.*|話そう.*|お話し.*)?$/],
+      ['farewell', /^(今日は)?(このへんで|ここまでで|そろそろ)(失礼します|おしまい(にします)?|終わりにします|帰ります|寝ます)/],
+      ['farewell', /^お疲れ(様|さま)でした$/],
       ['greeting', /^(こんにちは|こんばんは|おはよう(ございます)?|はじめまして|よろしく(お願いします)?|やあ|もしもし|久しぶり|いらっしゃいませ|いっただきます|いただきます|ごちそうさま|お大事に|お気になさらず)/],
       ['thanks', /ありがとう|感謝(し|です)|どういたしまして|助かります/],
       ['apology', /ごめん|すみません|申し訳|悪かった/],
@@ -469,7 +476,10 @@
         return skel;
       }
       if (/(だろう|でしょう)$/.test(core) && core.length > 4) {
-        skel.act = 'assert'; skel.modality = 'probability';
+        /* 明日も雨でしょうか: 推量の疑問は主張として復唱しない */
+        skel.act = isQ ? 'question' : 'assert';
+        if (isQ) skel.qtype = 'yesno';
+        skel.modality = 'probability';
         skel.predicate = { lemma: core, frame: 'fragment' };
         skel.fragmentKind = 'probability';
         skel.confidence = 0.5;
@@ -710,6 +720,57 @@
     return clauses.length ? clauses : [s];
   }
 
+  /* 骨格の取り違え兆候（PERSONA 課題5）。確信度が高くても
+     スロットが壊れている形は、復唱（echo）すると表面が崩れる。
+     兆候があれば確信度を下げ echoUnsafe を立て、受け止めに落とす
+     判断材料にする。意味の推測はしない。 */
+  function parseWarnings(skel) {
+    var w = [];
+    if (!skel || !skel.predicate) return w;
+    var surface = String(skel.surface || '').replace(/[\s　、,]/g, '');
+    var roles = skel.roles || {};
+    Object.keys(roles).forEach(function (k) {
+      var r = roles[k];
+      if (!r || !r.text || r.zero) return;
+      var t = r.text;
+      if (/^(ん|っ|ー|…)/.test(t)) w.push('role-leading-fragment');
+      if (/(言われま|されま|いわれま)$/.test(t)) w.push('passive-stem-role');
+      if (/…/.test(t)) w.push('ellipsis-role');
+      if (k === 'ARG1' && /^[ぁ-んァ-ヶ]$/.test(t))
+        w.push('single-kana-arg1');
+      /* 複合動詞の分割: 読み+返していた / 飼い+始めた が ARG0 に残る */
+      if (k === 'ARG0' && skel.predicate.surface && t.length >= 2 &&
+          surface.indexOf(t + skel.predicate.surface) >= 0 &&
+          !/^(私|僕|ぼく|あなた|先生|みんな)/.test(t))
+        w.push('compound-verb-split');
+      /* ARG0 の格助詞が表面に無い: 肩もこ+は+てだ / ハマ+は+るだ 型 */
+      if (k === 'ARG0' && r.case && surface &&
+          surface.indexOf(t + r.case) < 0)
+        w.push('arg0-case-not-in-surface');
+    });
+    if (skel.predicate.frame === 'like' && roles.ARG1 &&
+        roles.ARG1.case === 'を')
+      w.push('like-object-case');
+    if (/と言われ|よう言われ/.test(surface)) w.push('reported-passive');
+    /* 〜ながら読むつもりです: 連用節がコピュラ補部に飲まれる */
+    if (skel.predicate.frame === 'copula' && roles.ARG1 &&
+        /ながら$/.test(roles.ARG1.text || ''))
+      w.push('nagara-copula');
+    if (/(でしょうか|だろうか|ですか|ますか|ませんか)$/.test(surface) &&
+        skel.act === 'assert')
+      w.push('question-as-assert');
+    return w.filter(function (x, i) { return w.indexOf(x) === i; });
+  }
+  function markParseWarnings(skel) {
+    var w = parseWarnings(skel);
+    if (w.length) {
+      skel.parseWarnings = w;
+      skel.echoUnsafe = true;
+      skel.confidence = Math.min(skel.confidence, 0.55);
+    }
+    return skel;
+  }
+
   /* analyze(text, parserResult?) -> [skeleton per clause] */
   function analyze(text, parserResult, opts) {
     if (/それとも/.test(String(text || ''))) return [analyzeOne(text, opts)];
@@ -744,7 +805,7 @@
               sub.clauseIndex = i; sub.clauseCount = clauses.length;
               sub.clauseRelation = j < rescued.length - 1 ? 'sequence' : 'main';
               sub.rescuedFromUnknown = true;
-              out.push(sub);
+              out.push(markParseWarnings(sub));
             });
             return;
           }
@@ -754,7 +815,7 @@
           sk.clauseCount = clauses.length;
           sk.clauseRelation = i < clauses.length - 1 ? 'sequence' : 'main';
         }
-        out.push(sk);
+        out.push(markParseWarnings(sk));
       });
     });
     return out;
@@ -928,6 +989,7 @@
     analyze: analyze, analyzeOne: analyzeOne, generate: generate,
     canonical: canonical, repairQuestion: repairQuestion,
     learnFrom: learnFrom, registerFrame: registerFrame,
+    parseWarnings: parseWarnings,
     learnWordClass: learnWordClass, toStateAct: toStateAct,
     LEXICON: LEXICON, NOUN_CLASS: NOUN_CLASS, ACTS: ACTS,
   };

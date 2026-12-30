@@ -63,6 +63,48 @@
     }).join('|');
     return skel.predicate.frame + ':' + a + ':' + (skel.polarity || 'affirmative');
   }
+  /* 復唱の安全判定（PERSONA 課題5）: 低確信度・取り違え兆候
+     （skeleton.parseWarnings）のある骨格は復唱しない。
+     受け止め（そうなんだね）に落とし、崩れた表面を出さない。 */
+  function echoSafe(skel) {
+    if (!skel || !skel.predicate) return false;
+    if (skel.echoUnsafe ||
+        (skel.parseWarnings && skel.parseWarnings.length)) return false;
+    if (typeof skel.confidence === 'number' && skel.confidence < 0.65)
+      return false;
+    if (['fragment', 'unknown'].indexOf(skel.predicate.frame) >= 0)
+      return false;
+    var gen = Skeleton.generate(skel);
+    if (!gen) return false;
+    if (/(だんだ|はるだ|てだんだ|でしょうかんだ|言われま|されまを|あらへん|ながらだ)/
+        .test(gen)) return false;
+    return true;
+  }
+  function safeGenerate(skel, fallback) {
+    return echoSafe(skel) ? Skeleton.generate(skel) : (fallback || null);
+  }
+  /* 応答の単調さ軽減（PERSONA 課題6）: 決定的なローテーションで
+     言い回しを変え、直前の自分の発話と同じ文は避ける。 */
+  function pickVariant(state, variants, seed) {
+    var last = state.working.lastOwn ? state.working.lastOwn.text : '';
+    var start = Math.abs(state.turn * 7 + (seed || 0) + variants.length) %
+      variants.length;
+    for (var i = 0; i < variants.length; i++) {
+      var cand = variants[(start + i) % variants.length];
+      if (last.indexOf(cand) < 0) return cand;
+    }
+    return variants[start];
+  }
+  function followUpQuestion(state, entity) {
+    var variants = ['もっと聞かせて？', 'それで、どうなったの？',
+                    'その話、もう少し聞かせてくれる？',
+                    'へえ、もっと教えてくれる？'];
+    if (entity && entity.length >= 2 && entity.length <= 6 &&
+        !/^(昨日|今日|明日|今朝|今夜|来月|私|あなた|ぼく|僕)$/.test(entity) &&
+        !/^(あ|は)/.test(entity) && !/(まだ|って|の好きな)/.test(entity))
+      variants.splice(2, 0, entity + 'はどうだった？');
+    return pickVariant(state, variants);
+  }
   function present(state, text, source, skel) {
     var item = { text: text, turn: state.turn, source: source,
       skeleton: skel ? clone(skel) : null,
@@ -698,14 +740,50 @@
       acts.push({ type: 'repair-request', text: text });
       return acts;
     }
-    var corr = text.match(/^(?:違う|ちがう)(?:のです|んです|です|だ)?[、\s]*(.+)$/) ||
-               text.match(/^そうじゃなくて[、\s]*(.+)$/);
+    /* 訂正の言い回し拡充（PERSONA 課題4）:
+       すみません、琵琶湖ではなく霞ヶ浦でした（謝罪＋対比）/
+       あ、違う、病院じゃなくて…整体（自己修復＋断片）/
+       違うのです、〜ではなく〜（従来）。
+       素の対比（XではなくY）は、旧値が共通基盤・履歴にある場合
+       だけ訂正として読む（「雨じゃなくて雪がいい」等の好み表明を
+       誤って訂正にしないため）。 */
+    var corrBody = text.replace(
+      /^(すみません|ごめんなさい|ごめん|申し訳ありません)[、\s]*/, '');
+    var corr = null, corrOld = null, corrNew = null;
+    var mCorr = corrBody.match(
+        /^(?:あ[、\s]*)?(?:違う|ちがう)(?:のです|んです|です|だ)?[、\s]*(.+)$/) ||
+      corrBody.match(/^そうじゃなくて[、\s]*(.+)$/);
+    if (mCorr) corr = mCorr[1];
+    else {
+      var mBare = corrBody.match(/^(.+?)(?:ではなく|じゃなくて|じゃなく)[、\s…]*(.+)$/);
+      if (mBare) {
+        var oldV = mBare[1].replace(/^(昨日|今日|明日|今朝|今夜)は/, '').trim();
+        var knownOld = state.commonGround.concat(state.ungrounded).some(
+            function (g) {
+              return !g.superseded && g.text.indexOf(oldV) >= 0;
+            }) ||
+          state.history.some(function (h) {
+            return h.speaker === 'user' && h.text.indexOf(oldV) >= 0;
+          });
+        if (knownOld || corrBody !== text) {
+          corr = corrBody; corrOld = oldV; corrNew = mBare[2];
+        }
+      }
+    }
     if (corr && !answerFirst) {
-      var inner = Skeleton.analyze(corr[1]);
+      if (!corrOld) {
+        var mIn = corr.match(/(.+?)(?:ではなく|じゃなくて|じゃなく)[、\s…]*(.+)$/);
+        if (mIn) {
+          corrOld = mIn[1].replace(/^(昨日|今日|明日|今朝|今夜)は/, '').trim();
+          corrNew = mIn[2];
+        }
+      }
+      var inner = Skeleton.analyze(corr);
       acts.push({ type: 'correction', text: text, inner: inner,
-                  definition: definitionOf(corr[1], inner),
-                  name: extractName(corr[1], inner) ||
-                        (corr[1].match(/じゃなくて\s*([^\s、。]+)/) || [])[1] || null });
+                  oldValue: corrOld, newValue: corrNew,
+                  definition: definitionOf(corr, inner),
+                  name: extractName(corr, inner) ||
+                        (corr.match(/じゃなくて\s*([^\s、。…]+)/) || [])[1] || null });
       return acts;
     }
     skeletons.forEach(function (s) {
@@ -743,7 +821,8 @@
     if (!qs.length) return null;
     var q = qs[qs.length - 1].trim();
     var expects = /どんな話|何の話|何がいい|話をしようか/.test(q) ? 'topic'
-      : /てもいい|くれる？|いい？|知ってる？/.test(q) ? 'yesno'
+      /* 「教えてくれる？」は自由回答の依頼で yesno ではない */
+      : /てもいい|いい？|知ってる？/.test(q) ? 'yesno'
       : 'free';
     return { expects: expects, text: q,
              meta: { auto: true, planKind: plan.kind,
@@ -959,17 +1038,68 @@
       var correction = acts.filter(function (a) { return a.type === 'correction'; })[0];
       var learned = null, corrected = null;
       if (correction) {
-        if (correction.definition) {
+        /* 旧値→新値の名詞置換訂正: 共通基盤の命題中の旧値を新値に
+           書き換えて supersede する（琵琶湖→霞ヶ浦 / 病院→整体）。
+           新値が命題形（〜を散歩しました）の場合は下の命題訂正へ。 */
+        var cleanNew = correction.newValue
+          ? correction.newValue.replace(/^[…\s]+/, '')
+              .replace(/(でした|ですよ|です|だよ|だ)[。！？]?$/, '').trim()
+          : null;
+        if (correction.oldValue && cleanNew && cleanNew.length <= 20 &&
+            !/名前は/.test(correction.oldValue) &&
+            !/(を|が|は|に|へ|で).*(した|する|行った|散歩|ました)/.test(cleanNew)) {
+          var target = null;
+          state.commonGround.concat(state.ungrounded).forEach(function (g) {
+            if (!g.superseded && g.text.indexOf(correction.oldValue) >= 0)
+              target = g;
+          });
+          if (target) {
+            target.superseded = true;
+            var replacedText = target.text
+              .split(correction.oldValue).join(cleanNew);
+            var skel2 = target.skeleton ? clone(target.skeleton) : null;
+            if (skel2) {
+              ['ARG0', 'ARG1', 'ARG2'].forEach(function (rk) {
+                var rv = skel2.roles && skel2.roles[rk];
+                if (rv && rv.text &&
+                    rv.text.indexOf(correction.oldValue) >= 0) {
+                  rv.text = rv.text.split(correction.oldValue).join(cleanNew);
+                  rv.id = 'x:' + rv.text;
+                }
+              });
+              Object.keys(skel2.modifiers || {}).forEach(function (mk) {
+                var mv = skel2.modifiers[mk];
+                if (mv && mv.text &&
+                    mv.text.indexOf(correction.oldValue) >= 0)
+                  mv.text = mv.text.split(correction.oldValue).join(cleanNew);
+              });
+              skel2.surface = replacedText;
+            }
+            var cItem2 = present(state, replacedText, 'user', skel2);
+            state.ungrounded = state.ungrounded.filter(function (u) {
+              return u !== cItem2;
+            });
+            state.commonGround.push(cItem2);
+            corrected = { target: 'ground',
+                          after: replacedText.replace(/。$/, '') };
+            effects.push({ type: 'ground-corrected', replaced: 1,
+                           old: correction.oldValue, new: cleanNew });
+          } else {
+            /* 書き換える先が無くても、訂正の申告自体は受け取る */
+            corrected = { target: 'ground', after: cleanNew };
+          }
+        }
+        if (!corrected && correction.definition) {
           var w = correction.definition.word;
           if (state.facts[w]) {
             (state.factsHistory[w] = state.factsHistory[w] || []).push(state.facts[w]);
           }
           state.facts[w] = correction.definition.def;
           corrected = { target: w, after: correction.definition.def };
-        } else if (correction.name) {
+        } else if (!corrected && correction.name) {
           corrected = { target: 'name', after: correction.name };
           state.profile.userName = correction.name;
-        } else if (correction.inner && correction.inner[0] &&
+        } else if (!corrected && correction.inner && correction.inner[0] &&
                    correction.inner[0].predicate &&
                    correction.inner[0].predicate.frame !== 'unknown') {
           /* 命題の訂正: 述語フレームと時間修飾が一致する共通基盤項目を
@@ -995,8 +1125,9 @@
             }
           });
           if (replaced) {
-            var cItem = present(state, text.replace(/^[^、]+、/, ''),
-                                'user', cs);
+            var cItem = present(state,
+              Skeleton.generate(cs) || text.replace(/^[^、]+、/, ''),
+              'user', cs);
             state.ungrounded = state.ungrounded.filter(function (u) {
               return u !== cItem;
             });
@@ -1264,7 +1395,10 @@
               ? keyword + 'は何？'
               : /食べ物|料理|ごはん/.test(keyword)
                 ? '好きな食べ物は何？'
-                : keyword + 'のどんなところが好き？';
+                : pickVariant(state, [
+                    keyword + 'のどんなところが好き？',
+                    keyword + 'で一番印象に残ってるのは？',
+                    keyword + 'の話、聞かせて？']);
             return { kind: 'topic-accepted', keyword: keyword,
                      question: { expects: 'free', text: follow,
                        meta: { auto: true, topic: keyword,
@@ -1372,6 +1506,16 @@
           return { kind: 'request-decline' };
         }
 
+        /* 推量の疑問・独り言（でしょうか／かな）: 材料が無くても
+           主張として復唱せず、断定しない受け止めで答える。 */
+        if (types.indexOf('question') >= 0 &&
+            (/(でしょうか|だろうか)[？?]?$/.test(text) ||
+             (mainSkel && mainSkel.modality === 'probability')))
+          return { kind: 'probability-answer' };
+        if (types.indexOf('question') >= 0 && /かな[？?]?$/.test(text) &&
+            !/(何|なに|誰|だれ|どこ|いつ|なぜ|どうして)/.test(text))
+          return { kind: 'speculation-receive' };
+
         /* 質問への答え */
         if (types.indexOf('question') >= 0 && mainSkel) {
           if (mainSkel.predicate.frame === 'know' && mainSkel.roles.ARG1 &&
@@ -1408,7 +1552,12 @@
             state.profile.likes.forEach(function (w) {
               if (text.indexOf(w) >= 0 && keys.indexOf(w) < 0) keys.push(w);
             });
+            /* 話題は、質問文で言及された場合だけ材料にする
+               （天気の質問に仕事の話を想起しないため） */
             if (currentTopic(state) &&
+                (text.indexOf(currentTopic(state)) >= 0 ||
+                 wh !== 'what' ||
+                 /(それ|その|あれ|あの|何|なに)/.test(text)) &&
                 keys.indexOf(currentTopic(state)) < 0)
               keys.push(currentTopic(state));
             for (var qi = 0; qi < keys.length; qi++) {
@@ -1496,6 +1645,8 @@
 
         /* 再言及の参照（ギャップ1） */
         for (var e = 0; e < entities.length; e++) {
+          if (entities[e].length < 2 || /(て|で|…)$/.test(entities[e]))
+            continue;
           var g = findGround(state, { entity: entities[e] });
           var lm = lastMentioned(state, entities[e]);
           if (g && lm !== null && state.turn - lm >= 3 &&
@@ -1503,9 +1654,10 @@
             return { kind: 'recall-reference', entity: entities[e], ground: g };
         }
 
-        /* 主張の復唱（echo-assert） */
+        /* 主張の復唱（echo-assert）。低確信度・取り違え兆候の
+           ある骨格は復唱せず、下の受け止めに落とす（課題5）。 */
         if (mainSkel && mainSkel.act === 'assert' &&
-            mainSkel.confidence >= 0.65 && state.verbosity > 0) {
+            echoSafe(mainSkel) && state.verbosity > 0) {
           /* learned policy weight: sometimes ask a follow-up
              question instead of echoing (deterministic by turn). */
           var fw = policyCfg.followUpAfterAssert || 0;
@@ -1561,7 +1713,7 @@
             }
             if (last && last.skeleton && last.skeleton.predicate &&
                 last.skeleton.predicate.frame !== 'unknown') {
-              var simple = Skeleton.generate(last.skeleton);
+              var simple = safeGenerate(last.skeleton, null);
               if (simple && simple !== last.text)
                 return 'ごめんね。' + simple + 'ってことだよ。';
             }
@@ -1598,7 +1750,9 @@
               var item = present(state, meta.surface || text, 'user', chosen);
               state.ungrounded = state.ungrounded.filter(function (u) { return u !== item; });
               state.commonGround.push(item);
-              return 'ありがとう、' + Skeleton.generate(chosen) + 'んだね。';
+              var chosenGen = safeGenerate(chosen, null);
+              return chosenGen ? 'ありがとう、' + chosenGen + 'んだね。'
+                               : 'ありがとう、わかったよ。';
             }
             return 'ありがとう、わかったよ。';
           }
@@ -1612,7 +1766,9 @@
               plan.question.text;
           case 'topic-answer':
             return '「' + plan.keyword + '」なんだね。覚えておくよ。' +
-              'どんなところが好き？';
+              pickVariant(state, ['どんなところが好き？',
+                                  'どこが一番好き？',
+                                  'その話、聞かせて？']);
           case 'accept-detail':
             return '「' + plan.keyword + '」なんだね、なるほど。';
           case 'accept-answer':
@@ -1645,9 +1801,14 @@
           }
           case 'farewell': {
             var last = recentGround(state, 1)[0];
-            return 'またね' + (nm ? '、' + nm + 'さん' : '') + '。' +
-              (last && last.entities[0]
-                ? '今日は' + last.entities[0] + 'の話が楽しかったよ。' : '');
+            var cont = /明日/.test(text) ? 'また明日ね。'
+              : /続き/.test(text) ? '続きはまた今度ね。' : '';
+            var fareTopic = currentTopic(state) ||
+              (last && !(last.skeleton && last.skeleton.echoUnsafe) &&
+               last.entities[0]);
+            return 'またね' + (nm ? '、' + nm + 'さん' : '') + '。' + cont +
+              (fareTopic
+                ? '今日は' + fareTopic + 'の話が楽しかったよ。' : '');
           }
           case 'topic-return':
             return 'うん、「' + plan.topic + '」の話に戻ろう。' +
@@ -1666,7 +1827,8 @@
             if (!items.length)
               return path || 'まだ何も話してないよ。これから話そう。';
             return 'うん、' + path + items.map(function (it) {
-              return it.skeleton ? Skeleton.generate(it.skeleton) : it.text;
+              /* 崩れた骨格は生成せず元の文で要約する（課題5） */
+              return safeGenerate(it.skeleton, it.text) || it.text;
             }).join('。それから、') + '。そんな話をしてたよ。';
           }
           case 'recall-fact':
@@ -1741,6 +1903,17 @@
             return 'ぼくはピコだよ。';
           case 'like-answer':
             return 'ぼくは言葉を覚えるのが好きだよ。';
+          case 'probability-answer':
+            return pickVariant(state, [
+              'どうだろうね。' + (/雨|晴れ|天気/.test(text)
+                ? '晴れるといいね。' : '様子を見てみようか。'),
+              'うーん、どうかなあ。分からないけど、気になるね。',
+              'そうかもしれないね。どうなるかな。']);
+          case 'speculation-receive':
+            return pickVariant(state, [
+              'そうかもね。それで？',
+              'うん、そんな気がするね。',
+              'へえ、そうなんだね。']);
           case 'question-fallback':
             return 'うーん、まだ分からないなあ。教えてくれる？';
           case 'recall-answer':
@@ -1757,36 +1930,49 @@
           case 'contradiction-check':
             return 'あれ、前は「' + plan.conflict.text +
               '」って言ってた気がするけど、変わったの？';
-          case 'recall-reference':
+          case 'recall-reference': {
+            var refGen = safeGenerate(plan.ground.skeleton, null);
             return '前に言ってた' + plan.entity + 'だね。' +
-              (plan.ground.skeleton
-                ? Skeleton.generate(plan.ground.skeleton) + 'んだよね。' : '');
+              (refGen ? refGen + 'んだよね。'
+                      : '「' + plan.ground.text + '」って話してたね。');
+          }
           case 'echo-assert': {
             var gen = Skeleton.generate(plan.skeleton);
             acceptGround(state, 'pico');
             return gen + 'んだね。' +
-              (style.distress || state.verbosity === 0 ? '' : 'もっと聞かせて？');
+              (style.distress || state.verbosity === 0
+                ? '' : followUpQuestion(state, entities[0]));
           }
           case 'receive-assert': {
             acceptGround(state, 'pico');
-            var gen2 = plan.skeleton ? Skeleton.generate(plan.skeleton) : '';
+            /* 低確信度・取り違え兆候の骨格は復唱しない（課題5） */
+            var gen2 = safeGenerate(plan.skeleton, null) || '';
             /* 転換の言い回しは明示マーカーがある時だけ（ISSUES 課題6）。
                信号自体は effects に記録として残る。 */
             var head = plan.topicShift &&
               /ところで|話は変わる|別の話|そういえば/.test(text)
-              ? '話は変わるけど、' : 'なるほど、';
+              ? '話は変わるけど、'
+              : pickVariant(state, ['なるほど、', 'そっか、', 'へえ、'],
+                            text.length);
             return head + (gen2 ? gen2 + 'んだね。' : 'そうなんだね。') +
-              (state.verbosity === 0 ? '' : 'もっと聞かせて？');
+              (state.verbosity === 0
+                ? '' : followUpQuestion(state,
+                    gen2 ? entities[0] : currentTopic(state)));
           }
           case 'empathize':
             return 'そうなんだ。無理しないでね。';
           case 'ack':
             acceptGround(state, 'user');
-            return 'うん、聞いてるよ。';
+            return pickVariant(state, ['うん、聞いてるよ。', 'うんうん。',
+                                       'そっか。', 'へえ。',
+                                       'うん、それで？']);
           case 'repair':
             return '「' + plan.word + '」って何？教えてくれる？';
           default:
-            return 'なるほど。もっと聞かせて？';
+            return pickVariant(state, [
+              'なるほど。もっと聞かせて？',
+              'そっか。その話、もう少し聞かせてくれる？',
+              'へえ、どういうこと？']);
         }
       }
     }
@@ -1876,6 +2062,7 @@
            isTopicKeyword: isTopicKeyword,
            topicProposalOf: topicProposalOf,
            pendingObligation: pendingObligation,
+           echoSafe: echoSafe,
            topicStack: { push: pushTopic, pop: popTopic,
                          current: currentTopic,
                          returnTarget: topicReturnTarget,

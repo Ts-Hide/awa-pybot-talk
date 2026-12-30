@@ -87,6 +87,7 @@ const PLAN_CATEGORY = {
   'request-decline': 'assert', 'fallback': 'other', 'chatty': 'assert',
   'brief': 'ack', 'quiet': 'ack', 'play': 'assert', 'shiritori': 'assert',
   'count': 'assert', 'accept-correction': 'ack', 'correction-unclear': 'question',
+  'probability-answer': 'assert', 'speculation-receive': 'ack',
   'drop-obligation': 'ack',
 };
 

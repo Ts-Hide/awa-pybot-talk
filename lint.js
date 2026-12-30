@@ -35,6 +35,28 @@
     return null;
   }
 
+  /* ました -> た（音便）: 行きました->行った / 飲みました->飲んだ /
+     書きました->書いた / 話しました->話した。単純に「た」を付ける
+     と「行きた」になるため、語幹末尾で分ける。一段動詞の例外は
+     表で持つ（起きました->起きた、借りました->借りた）。 */
+  var MASU_PAST_EXCEPTIONS = { '起き': '起きた', '借り': '借りた',
+    '足り': '足りた', '降り': '降りた', '着': '着た', '見': '見た',
+    '寝': '寝た', '居': '居た', '来': '来た', 'し': 'した',
+    '行き': '行った' };
+  function masuPast(stem) {
+    if (/(て|で)い$/.test(stem)) return stem + 'た'; /* ふくらんでいました */
+    for (var k in MASU_PAST_EXCEPTIONS)
+      if (stem.slice(-k.length) === k)
+        return stem.slice(0, -k.length) + MASU_PAST_EXCEPTIONS[k];
+    var last = stem.charAt(stem.length - 1);
+    if ('いちり'.indexOf(last) >= 0) return stem.slice(0, -1) + 'った';
+    if ('にびみ'.indexOf(last) >= 0) return stem.slice(0, -1) + 'んだ';
+    if (last === 'き') return stem.slice(0, -1) + 'いた';
+    if (last === 'ぎ') return stem.slice(0, -1) + 'いだ';
+    if (last === 'し') return stem.slice(0, -1) + 'した';
+    return stem + 'た'; /* 一段: 食べました->食べた */
+  }
+
   /* 規則表。各規則は apply(text, ctx) -> newText。
      順序が意味を持つ（丁寧形の複合形を先に、単純形を後に）。 */
   var RULES = [
@@ -46,7 +68,8 @@
           .replace(/ておりましたんだ/g, 'ていたんだ')
           .replace(/ていましたんだ/g, 'ていたんだ')
           .replace(/てましたんだ/g, 'てたんだ')
-          .replace(/ましたんだ/g, 'たんだ')
+          .replace(/([^\s、。！？「」]{1,12}?)ましたんだ/g,
+            function (m, stem) { return masuPast(stem) + 'んだ'; })
           .replace(/でしたんだ/g, 'だったんだ')
           .replace(/んですんだ/g, 'んだ');
       } },
@@ -85,7 +108,8 @@
         return t.replace(/なんだなんだ/g, 'なんだ')
                 .replace(/んだんだ/g, 'んだ')
                 .replace(/ながらだんだ/g, 'ながらなんだ')
-                .replace(/ことだんだ/g, 'ことなんだ');
+                .replace(/ことだんだ/g, 'ことなんだ')
+                .replace(/だんだ/g, 'なんだ');
       } },
     { id: 'echo-polite-final',
       desc: '復唱・要約文中の丁寧な文末をピコの常体に正規化（echo 文脈のみ）',
@@ -95,7 +119,8 @@
           .replace(/ております(?=[。！？]|$)/g, 'ている')
           .replace(/ておりました(?=[。！？]|$)/g, 'ていた')
           .replace(/ていました(?=[。！？]|$)/g, 'ていた')
-          .replace(/ました(?=[。！？]|$)/g, 'た')
+          .replace(/([^\s、。！？「」]{1,12}?)ました(?=[。！？]|$)/g,
+            function (m, stem) { return masuPast(stem); })
           .replace(/でした(?=[。！？]|$)/g, 'だった')
           .replace(/たいです(?=[。！？]|$)/g, 'たい')
           .replace(/です(?=[。！？]|$)/g, 'だ')

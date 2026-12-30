@@ -267,4 +267,78 @@ ok(c13.view().topicStack.every(function (t) {
   return t.topic.indexOf('じゃなくて') < 0 && t.topic.length <= 16;
 }), 'no sentence-shaped topics on stack');
 
+/* --- PERSONA_RALLIES 課題4-7 --- */
+/* 4. 訂正の言い回し拡充: 謝罪＋対比 / 自己修復＋断片 */
+var c14 = F.createController();
+c14.greeting(); c14.userTurn('タクヤです'); c14.userTurn('仕事の話をしましょう');
+c14.userTurn('昨日は琵琶湖に行きました');
+r = c14.userTurn('すみません、琵琶湖ではなく霞ヶ浦でした');
+eq(r.plan.kind, 'accept-correction', 'apology+contrast is correction');
+ok(r.text.indexOf('霞ヶ浦') >= 0, 'correction reply names new value');
+r = c14.userTurn('昨日どこへ行ったか覚えていますか');
+ok(r.text.indexOf('霞ヶ浦') >= 0 && r.text.indexOf('琵琶湖') < 0,
+   'corrected ground recalled, old superseded: ' + r.text);
+var c15 = F.createController();
+c15.greeting(); c15.userTurn('あの、名前…ミオ');
+c15.userTurn('えっと、旅行の話…かな');
+c15.userTurn('昨日、病院…行った');
+r = c15.userTurn('あ、違う、病院じゃなくて…整体');
+eq(r.plan.kind, 'accept-correction', 'self-repair fragment is correction');
+eq(c15.view().lastTopic, '旅行', 'correction fragment not pushed as topic');
+r = c15.userTurn('昨日どこ行ったか、覚えてる？');
+ok(r.text.indexOf('整体') >= 0 && r.text.indexOf('病院') < 0,
+   'fragment correction reflected in ground: ' + r.text);
+/* 好み表明の対比は訂正にしない */
+var c16 = F.createController();
+c16.greeting(); c16.userTurn('ひできです'); c16.userTurn('映画');
+r = c16.userTurn('雨じゃなくて雪がいい');
+ok(r.plan.kind !== 'accept-correction',
+   'preference contrast is not correction: ' + r.plan.kind);
+
+/* 5. 低確信度・取り違え骨格は復唱しない */
+var c17 = F.createController();
+c17.greeting(); c17.userTurn('タクヤです'); c17.userTurn('仕事の話をしましょう');
+r = c17.userTurn('血圧が高いと言われました');
+ok(r.plan.kind !== 'echo-assert', 'reported passive not echoed');
+ok(r.text.indexOf('言われまを') < 0, 'broken echo surface absent: ' + r.text);
+r = c17.userTurn('明日も雨でしょうか');
+eq(r.plan.kind, 'probability-answer',
+   'probability question not echoed as assert');
+ok(r.text.indexOf('でしょうかんだ') < 0, 'question echo absent');
+var badSkel = S.analyze('レトロゲームにハマってる')[0];
+eq(F.echoSafe(badSkel), false, 'echoSafe rejects split compound');
+ok(badSkel.confidence < 0.65, 'parse warnings lower confidence');
+eq(F.echoSafe(S.analyze('昨日は琵琶湖に行きました')[0]), true,
+   'echoSafe accepts clean skeleton');
+
+/* 6. 応答の単調さ軽減: 深掘り・相づちが回る */
+var c18 = F.createController();
+c18.greeting(); c18.userTurn('ひできです'); c18.userTurn('映画');
+var followUps = {};
+['昨日、京都に行ったんだ', '今日は現場でした', '来月、北海道へ行きます',
+ '昼食は味噌ラーメンでした', '休みは釣りです', '飛行機は苦手です']
+ .forEach(function (t) {
+   var rr = c18.userTurn(t);
+   followUps[rr.text.split('。').pop()] = true;
+ });
+ok(Object.keys(followUps).length >= 3,
+   'follow-up questions vary: ' + Object.keys(followUps).join('/'));
+ok(!Object.keys(followUps).every(function (q) {
+  return q === 'もっと聞かせて？';
+}), 'follow-up is not always motto kikasete');
+
+/* 7. 別れの言い回し拡充 */
+eq(S.analyze('では、また明日')[0].act, 'farewell', 'farewell: dewa mata ashita');
+eq(S.analyze('また明日ね、続き話そう')[0].act, 'farewell',
+   'farewell: mata ashita ne');
+eq(S.analyze('また明日、続きをお話ししましょう')[0].act, 'farewell',
+   'farewell: polite continuation');
+ok(S.analyze('また今度誘ってください')[0].act !== 'farewell',
+   'request with mata kondo is not farewell');
+var c19 = F.createController();
+c19.greeting(); c19.userTurn('タクヤです'); c19.userTurn('仕事の話をしましょう');
+r = c19.userTurn('では、また明日');
+eq(r.plan.kind, 'farewell', 'farewell plan at closing');
+ok(r.text.indexOf('また明日') >= 0, 'farewell reply mentions tomorrow');
+
 console.log('foundation.test.js: ' + n + ' assertions passed');

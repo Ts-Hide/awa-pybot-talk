@@ -86,5 +86,17 @@ eq(r.rawText !== r.text, true, '統合: rawText 保持');
 eq(r.effects.some(e => e.type === 'lint'), true, '統合: effects に lint');
 console.log('統合返答: ' + r.text + ' / raw: ' + r.rawText);
 
+/* --- ました音便 --- */
+eq(lint('昨日は琵琶湖に行きましたんだね。'),
+   '昨日は琵琶湖に行ったんだね。', '行きましたんだ->行ったんだ');
+eq(lint('本を読みましたんだね。'), '本を読んだね。', '読みましたんだ');
+eq(lint('手紙を書きましたんだね。'), '手紙を書いたんだね。', '書きましたんだ');
+eq(lint('家に帰りましたんだね。'), '家に帰ったんだね。', '帰りましたんだ');
+eq(lint('昨日は霞ヶ浦に行きました。', { plan: 'summary' }),
+   '昨日は霞ヶ浦に行った。', '要約の行きました');
+
+eq(lint('カレーは辛口が好きだんだね。'), 'カレーは辛口が好きなんだね。',
+   'だんだね->なんだね');
+
 console.log('lint: ' + (n - fail) + '/' + n + ' passed');
 process.exit(fail ? 1 : 0);
