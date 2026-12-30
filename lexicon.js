@@ -257,6 +257,7 @@
     ['長い','property','I','i'],['短い','property','I','i'],['広い','property','I','i'],
     ['狭い','property','I','i'],['太い','property','I','i'],['細い','property','I','i'],
     ['丸い','property','I','i'],['すごい','praise','I','i'],['素晴らしい','praise','I','i'],
+    ['良い','property','I','i'],['よい','property','I','i'],['いい','property','I','i'],
     ['かわいい','property','I','i'],['面白い','property','I','i'],['つまらない','property','I','i'],['欲しい','want','GA','i'],
     ['きれい','property','I','na'],['元気','state','I','na'],['静か','property','I','na'],
     ['にぎやか','property','I','na'],['便利','property','I','na'],['不便','property','I','na'],

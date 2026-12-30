@@ -228,4 +228,17 @@ ok(covered / everyday.length >= 0.95, 'everyday coverage >=95%');
   ok(r.act === 'ack' && !r.needsRepair, 'ack variant: ' + t);
 });
 
+/* JDD textbook corpus frequent formulae */
+[['いいえ','ack'],['いえ','ack'],['もちろん','ack'],['そうでしょう','ack'],
+ ['どういたしまして','thanks'],['助かります','thanks'],
+ ['いらっしゃいませ','greeting'],['いただきます','greeting'],['お大事になさってください','greeting'],
+ ['頑張ってください','praise']].forEach(function (p) {
+  const r = K.analyze(p[0])[0];
+  ok(r.act === p[1] && !r.needsRepair, 'formula act: ' + p[0] + ' -> ' + p[1]);
+});
+['よい','良い','いい'].forEach(function (t) {
+  const r = K.analyze(t)[0];
+  ok(!r.needsRepair && r.predicate.frame === 'property', 'adjective: ' + t);
+});
+
 console.log('skeleton.test.js: ' + n + ' assertions passed');
