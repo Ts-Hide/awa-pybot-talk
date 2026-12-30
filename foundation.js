@@ -28,6 +28,11 @@
       profile: { userName: null, likes: [], dislikes: [], exchanges: 0 },
       stats: { mood: 60, affection: 30, energy: 80, curiosity: 60 },
       verbosity: 1,
+      /* 話題スタック: 現在の話題 = 先頭（末尾）。転換は上書きでなく
+         push、「話を戻すと」で pop して前の話題へ戻る。履歴は
+         topicHistory に残す（要約・参照用）。 */
+      topicStack: [],    // {topic,sinceTurn,lastTurn,entities,kind,parent}
+      topicHistory: [],  // {topic,turn,event:push|pop|return|subtopic}
       working: { entities: [], lastOwn: null, lastConfirmTurn: -99,
                  rephraseCount: 0, lastTopic: null },
       history: [],
@@ -139,6 +144,118 @@
     });
   }
 
+  /* ================= 話題スタック =================
+     会話には話題スタックが必要：今の話題と前に話していた話題を
+     分けて持ち、転換で積み、戻り発話で降りる。working.lastTopic
+     は互換のため先頭と同期する派生値。 */
+  var TOPIC_STACK_MAX = 8;
+  function currentTopic(state) {
+    var t = state.topicStack[state.topicStack.length - 1];
+    return t ? t.topic : null;
+  }
+  function syncTopic(state) {
+    state.working.lastTopic = currentTopic(state);
+    return state.working.lastTopic;
+  }
+  function pushTopic(state, topic, opts, effects) {
+    opts = opts || {};
+    if (!topic) return null;
+    var top = state.topicStack[state.topicStack.length - 1];
+    if (top && top.topic === topic) {
+      top.lastTurn = state.turn;
+      (opts.entities || []).forEach(function (e) {
+        if (top.entities.indexOf(e) < 0) top.entities.push(e);
+      });
+      return top;
+    }
+    /* 既にスタック内にある話題への再言及は、新規pushでなく
+       その話題を先頭へ戻す（return）。 */
+    for (var i = 0; i < state.topicStack.length; i++) {
+      if (state.topicStack[i].topic === topic) {
+        var entry = state.topicStack.splice(i, 1)[0];
+        entry.lastTurn = state.turn;
+        state.topicStack.push(entry);
+        state.topicHistory.push({ topic: topic, turn: state.turn,
+                                  event: 'return' });
+        if (effects) effects.push({ type: 'topic-return', topic: topic,
+          stack: state.topicStack.map(function (t) { return t.topic; }) });
+        syncTopic(state);
+        return entry;
+      }
+    }
+    var e2 = { topic: topic, sinceTurn: state.turn, lastTurn: state.turn,
+      entities: (opts.entities || [topic]).slice(),
+      kind: opts.kind || 'topic',
+      parent: opts.kind === 'subtopic' && top ? top.topic : null };
+    state.topicStack.push(e2);
+    if (state.topicStack.length > TOPIC_STACK_MAX)
+      state.topicStack.shift(); /* 最古は履歴にのみ残る */
+    state.topicHistory.push({ topic: topic, turn: state.turn,
+      event: e2.kind === 'subtopic' ? 'subtopic' : 'push' });
+    if (effects) effects.push({ type: e2.kind === 'subtopic'
+        ? 'topic-subtopic' : 'topic-push', topic: topic,
+      parent: e2.parent,
+      stack: state.topicStack.map(function (t) { return t.topic; }) });
+    syncTopic(state);
+    return e2;
+  }
+  function popTopic(state, effects) {
+    if (state.topicStack.length < 2) return null;
+    var popped = state.topicStack.pop();
+    state.topicHistory.push({ topic: popped.topic, turn: state.turn,
+                              event: 'pop' });
+    var now = state.topicStack[state.topicStack.length - 1];
+    now.lastTurn = state.turn;
+    if (effects) effects.push({ type: 'topic-pop', popped: popped.topic,
+      topic: now.topic,
+      stack: state.topicStack.map(function (t) { return t.topic; }) });
+    syncTopic(state);
+    return now;
+  }
+  /* 戻り発話: 「話を戻すと」「さっきの話」「Xの話に戻ろう」等。
+     名指しがあればその話題へ、無ければ1段降りる。 */
+  var TOPIC_RETURN = /(話を戻|話に戻|さっきの話|前の話|元の話|もとの話|話は戻)/;
+  function topicReturnTarget(state, text) {
+    if (!TOPIC_RETURN.test(text)) return undefined;
+    for (var i = state.topicStack.length - 1; i >= 0; i--) {
+      var t = state.topicStack[i].topic;
+      if (t && text.indexOf(t) >= 0) return t;
+    }
+    return null; /* 名指しなし = 1段戻る */
+  }
+  /* 小話題か転換か。実体の新しさだけでは話題転換ではない
+     （主張のたびに積むとスタックが汚れる）。push するのは
+     明示的な転換（ところで／Xの話／Xについて）と、現在話題に
+     言及した上での新しい焦点（小話題）だけ。 */
+  function cleanTopicName(t) {
+    return String(t || '').trim()
+      .replace(/^(ところで|さて|あのね|えっと)[、\s]*/, '')
+      .replace(/^[はがをにへと]/, '').trim();
+  }
+  function classifyTopicMove(state, text, entities) {
+    var top = state.topicStack[state.topicStack.length - 1];
+    var m = text.match(/ところで[、\s]*(.+?)(?:の話|について|は[、\s]|、)/) ||
+            text.match(/^(.+?)の話を(?:いたしましょうか|しましょうか|しようか|しませんか|しましょう|しよう)/) ||
+            text.match(/^(.+?)について(?:話|お話)/) ||
+            text.match(/話は変わ(?:るけど|りますが)[、\s]*(.+?)(?:の話|について|は[、\s]|、)/);
+    if (m) {
+      var t = cleanTopicName(m[1]);
+      if (t && (!top || t !== top.topic)) return { topic: t, kind: 'topic' };
+      return null;
+    }
+    if (!top) return null;
+    /* 小話題: 現在話題に言及しつつ新しい焦点がある
+       （例: 源氏物語では、夕顔の巻が好き -> 小話題「夕顔の巻」） */
+    if (text.indexOf(top.topic) >= 0) {
+      var cand = entities.map(cleanTopicName).filter(function (e) {
+        return e && e !== top.topic && e.length >= 2 && e.length <= 16 &&
+               top.topic.indexOf(e) < 0 && e.indexOf(top.topic) < 0;
+      })[0];
+      if (cand) return { topic: cand, kind: 'subtopic' };
+    }
+    return null;
+  }
+
   /* ================= ActMapper ================= */
   var REPAIR_PATTERNS = [/どういう意味/, /もう一回言って/, /もう一度言って/,
     /何て言った/, /なんて言った/, /^え[？?]?$/, /分からない.*意味/];
@@ -209,7 +326,8 @@
      話題は「の話」の前（X）。本筋は話題義務への答えとしての
      義務優先解釈（interpretObligationAnswer の topic 分岐）。 */
   function topicProposalOf(text) {
-    var m = text.match(/^(.+?)の話を(?:いたしましょうか|しましょうか|しようか|しませんか|しましょう|いたしましょう)/) ||
+    text = text.replace(/^(ところで|さて|あのね)[、\s]*/, '');
+    var m = text.match(/^(.+?)の話を(?:いたしましょうか|しましょうか|しようか|しませんか|しましょう|いたしましょう|しよう|したい)/) ||
             text.match(/^(.+?)について(?:話|お話)(?:を)?(?:いたしましょうか|しましょうか|しようか|しませんか|しましょう)/);
     return m ? m[1].trim() : null;
   }
@@ -722,7 +840,7 @@
             if (recentEnts.indexOf(e) < 0) recentEnts.push(e);
           });
         });
-        if (state.working.lastTopic) recentEnts.push(state.working.lastTopic);
+        if (currentTopic(state)) recentEnts.push(currentTopic(state));
         topicShift = !entities.some(function (e) {
           return recentEnts.indexOf(e) >= 0;
         });
@@ -815,6 +933,19 @@
                    question: corrected ? null :
                      { expects: 'free', text: 'どこが違った？' } };
 
+        /* 話題スタックへの戻り: 「話を戻すと」「さっきの話」。
+           名指しがあればその話題を先頭へ、無ければ1段降りる。 */
+        var returnTarget = topicReturnTarget(state, text);
+        if (returnTarget !== undefined) {
+          if (returnTarget && returnTarget !== currentTopic(state)) {
+            pushTopic(state, returnTarget, {}, effects);
+            return { kind: 'topic-return', topic: returnTarget };
+          }
+          var back = popTopic(state, effects);
+          if (back) return { kind: 'topic-return', topic: back.topic };
+          return { kind: 'topic-return-none', topic: currentTopic(state) };
+        }
+
         /* 答え検証の結果（ギャップ2） */
         if (answered && answered.verdict.verdict === 'mismatch') {
           var ob = answered.obligation;
@@ -849,12 +980,13 @@
             (answered.obligation.expects === 'free' &&
              answered.obligation.meta && answered.obligation.meta.auto))) {
           var meta0 = answered.obligation.meta || {};
-          var keyword = (answered.verdict.obligationFirst &&
+          var keyword = topicProposalOf(text) ||
+            ((answered.verdict.obligationFirst &&
                          typeof answered.verdict.value === 'string')
             ? answered.verdict.value
             : text.replace(/[。．.!！?？…]+$/, '')
             .replace(/^(じゃあ|えっと|うーん|あのね)[、\s]*/, '')
-            .replace(/(の話|について|だよ|です|だ)$/, '').trim();
+            .replace(/(の話|について|だよ|です|だ)$/, '').trim());
           var isKeyword = ((answered.verdict.obligationFirst &&
                             /keyword|proposal/.test(answered.verdict.how || '')) ||
                            types.indexOf('fragment') >= 0) &&
@@ -877,7 +1009,7 @@
                      topic: meta0.topic };
           }
           if (isKeyword && keyword) {
-            state.working.lastTopic = keyword;
+            pushTopic(state, keyword, { entities: [keyword] }, effects);
             var item = present(state, '「' + keyword + '」の話', 'user', mainSkel);
             item.entities = [keyword];
             state.ungrounded = state.ungrounded.filter(function (u) { return u !== item; });
@@ -899,8 +1031,8 @@
           }
           /* proposition answer: topic is implicit, normal flow.
              既存の話題を命題の先頭実体で上書きしない。 */
-          if (entities.length && !state.working.lastTopic)
-            state.working.lastTopic = entities[0];
+          if (entities.length && !currentTopic(state))
+            pushTopic(state, entities[0], { entities: entities }, effects);
         }
 
         if (types.indexOf('praise') >= 0) { bump({ mood: 8, affection: 5 }); return { kind: 'praise' }; }
@@ -990,9 +1122,9 @@
             state.profile.likes.forEach(function (w) {
               if (text.indexOf(w) >= 0 && keys.indexOf(w) < 0) keys.push(w);
             });
-            if (state.working.lastTopic &&
-                keys.indexOf(state.working.lastTopic) < 0)
-              keys.push(state.working.lastTopic);
+            if (currentTopic(state) &&
+                keys.indexOf(currentTopic(state)) < 0)
+              keys.push(currentTopic(state));
             for (var qi = 0; qi < keys.length; qi++) {
               var qe = keys[qi];
               if (['私', 'あなた', 'ぼく', '僕'].indexOf(qe) >= 0) continue;
@@ -1081,7 +1213,7 @@
           var g = findGround(state, { entity: entities[e] });
           var lm = lastMentioned(state, entities[e]);
           if (g && lm !== null && state.turn - lm >= 3 &&
-              entities[e] !== state.working.lastTopic)
+              entities[e] !== currentTopic(state))
             return { kind: 'recall-reference', entity: entities[e], ground: g };
         }
 
@@ -1097,15 +1229,26 @@
                      question: { expects: 'free',
                        text: entities[0] + 'はどうだった？',
                        meta: { auto: true } } };
+          var moveE = classifyTopicMove(state, text, entities);
+          if (moveE)
+            pushTopic(state, moveE.topic,
+              { kind: moveE.kind, entities: entities }, effects);
           return { kind: 'echo-assert', skeleton: mainSkel };
         }
         /* 汎用受け止め（構造修正）: 教示actの主張・中確信度主張を
            fallback に落とさず、主張として受け止める。これにより
            teachStrict / confirmThreshold 低下が採用可能になった。 */
         if (mainSkel && ['assert', 'teach'].indexOf(mainSkel.act) >= 0 &&
-            !mainSkel.needsRepair)
+            !mainSkel.needsRepair) {
+          /* 転換は上書きでなく push（前の話題はスタックに残る）。
+             現在話題に関係する主張は小話題として親の下に積む。 */
+          var moveR = classifyTopicMove(state, text, entities);
+          if (moveR)
+            pushTopic(state, moveR.topic,
+              { kind: moveR.kind, entities: entities }, effects);
           return { kind: 'receive-assert', skeleton: mainSkel,
                    topicShift: topicShift, entity: entities[0] || null };
+        }
         if (types.indexOf('emotion') >= 0) return { kind: 'empathize' };
         if (types.indexOf('ack') >= 0 || types.indexOf('fragment') >= 0)
           return { kind: 'ack' };
@@ -1220,10 +1363,23 @@
               (last && last.entities[0]
                 ? '今日は' + last.entities[0] + 'の話が楽しかったよ。' : '');
           }
+          case 'topic-return':
+            return 'うん、「' + plan.topic + '」の話に戻ろう。' +
+              'その話、聞かせて？';
+          case 'topic-return-none':
+            return plan.topic
+              ? '戻る前の話はまだないよ。今は「' + plan.topic + '」の話だね。'
+              : 'まだ話題が決まってないよ。何の話をしようか？';
           case 'summary': {
             var items = groundSummary(state);
-            if (!items.length) return 'まだ何も話してないよ。これから話そう。';
-            return 'うん、' + items.map(function (it) {
+            var stack = state.topicStack.map(function (t) { return t.topic; });
+            var path = stack.length
+              ? '話題は' + stack.join('→') + 'と移ってきて、今は「' +
+                stack[stack.length - 1] + '」の話だね。'
+              : '';
+            if (!items.length)
+              return path || 'まだ何も話してないよ。これから話そう。';
+            return 'うん、' + path + items.map(function (it) {
               return it.skeleton ? Skeleton.generate(it.skeleton) : it.text;
             }).join('。それから、') + '。そんな話をしてたよ。';
           }
@@ -1342,7 +1498,13 @@
         commitments: state.commitments.filter(function (c) {
           return c.status === 'open';
         }).map(function (c) { return { kind: c.kind, text: c.text }; }),
-        lastTopic: state.working.lastTopic,
+        lastTopic: currentTopic(state),
+        topicStack: state.topicStack.map(function (t) {
+          return { topic: t.topic, kind: t.kind, parent: t.parent,
+                   sinceTurn: t.sinceTurn, lastTurn: t.lastTurn,
+                   entities: t.entities.slice() };
+        }),
+        topicHistory: state.topicHistory.slice(-12),
         turn: state.turn,
       };
     }
@@ -1386,6 +1548,10 @@
       Object.keys(base).forEach(function (k) {
         if (s[k] !== undefined) base[k] = s[k];
       });
+      /* 旧保存（lastTopic単一値）から話題スタックへ移行 */
+      if (!base.topicStack.length && base.working.lastTopic)
+        pushTopic(base, base.working.lastTopic, {}, null);
+      syncTopic(base);
       return base;
     } catch (e) { return createState(); }
   }
@@ -1396,6 +1562,10 @@
            interpretObligationAnswer: interpretObligationAnswer,
            topicProposalOf: topicProposalOf,
            pendingObligation: pendingObligation,
+           topicStack: { push: pushTopic, pop: popTopic,
+                         current: currentTopic,
+                         returnTarget: topicReturnTarget,
+                         classifyMove: classifyTopicMove },
            queries: { recentGround: recentGround, findGround: findGround,
                       groundSummary: groundSummary,
                       lastMentioned: lastMentioned, resolveZero: resolveZero } };

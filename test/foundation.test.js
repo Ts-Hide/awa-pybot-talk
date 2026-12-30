@@ -130,4 +130,43 @@ ok(di && di.value.word === '夕顔', 'definition formula interpreted');
 eq(F.topicProposalOf('源氏物語の話をしませんか'), '源氏物語',
    'topicProposalOf decomposes X + の話をしませんか');
 
+
+/* --- 話題スタック --- */
+var c6 = F.createController();
+c6.greeting();
+c6.userTurn('咲琴と申します');
+r = c6.userTurn('源氏物語の話をいたしましょうか');
+eq(c6.view().topicStack.length, 1, 'topic pushed');
+eq(c6.view().topicStack[0].topic, '源氏物語', 'stack bottom is Genji');
+eq(c6.view().lastTopic, '源氏物語', 'current topic is stack top');
+r = c6.userTurn('源氏物語では、夕顔の巻が好きです');
+eq(c6.view().topicStack.length, 2, 'subtopic pushed');
+eq(c6.view().topicStack[1].kind, 'subtopic', 'subtopic kind');
+eq(c6.view().topicStack[1].parent, '源氏物語', 'subtopic parent');
+eq(c6.view().lastTopic, '夕顔の巻', 'current topic is subtopic');
+r = c6.userTurn('ところで、映画の話をしよう');
+eq(c6.view().lastTopic, '映画', 'explicit shift pushes, not overwrites');
+eq(c6.view().topicStack.length, 3, 'history retained on stack');
+r = c6.userTurn('話を戻すと');
+eq(r.plan.kind, 'topic-return', 'return utterance pops');
+eq(c6.view().lastTopic, '夕顔の巻', 'back to previous topic');
+r = c6.userTurn('源氏物語の話に戻ろう');
+eq(c6.view().lastTopic, '源氏物語', 'named return resurfaces topic');
+ok(c6.view().topicHistory.length >= 4, 'topic history retained');
+r = c6.userTurn('何の話をしていましたか？');
+ok(r.text.indexOf('話題は') >= 0 && r.text.indexOf('源氏物語') >= 0,
+   'summary uses stack path: ' + r.text);
+/* 戻る先が無い */
+var c7 = F.createController();
+c7.greeting(); c7.userTurn('ひできです'); c7.userTurn('映画');
+r = c7.userTurn('さっきの話に戻って');
+eq(r.plan.kind, 'topic-return-none', 'no previous topic to return to');
+eq(c7.view().lastTopic, '映画', 'topic unchanged when no return target');
+/* 旧保存からの移行 */
+var old = F.deserialize(JSON.stringify({ working: { entities: [],
+  lastOwn: null, lastConfirmTurn: -99, rephraseCount: 0,
+  lastTopic: '源氏物語' } }));
+eq(old.topicStack.length, 1, 'legacy lastTopic migrated to stack');
+eq(old.topicStack[0].topic, '源氏物語', 'migrated topic');
+
 console.log('foundation.test.js: ' + n + ' assertions passed');

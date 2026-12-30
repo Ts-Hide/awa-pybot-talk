@@ -89,6 +89,8 @@
   <aside id="side">
     <h2>ステータス</h2>
     <div id="stats"></div>
+    <h2>話題スタック</h2>
+    <div id="topics"></div>
     <h2>義務（自分の質問への責任）</h2>
     <div id="obligations"></div>
     <h2>共通基盤</h2>
@@ -196,8 +198,8 @@
   }
   function listOrEmpty(items, fmt) {
     if (!items.length) return '<div class="empty">（なし）</div>';
-    return '<ul>' + items.map(function (it) {
-      return '<li>' + fmt(it) + '</li>';
+    return '<ul>' + items.map(function (it, i) {
+      return '<li>' + fmt(it, i) + '</li>';
     }).join('') + '</ul>';
   }
   function renderSide(view) {
@@ -209,6 +211,12 @@
       (view.userName ? '<div>名前：' + esc(view.userName) + 'さん</div>' : '') +
       (view.likes.length
         ? '<div>好き：' + view.likes.map(esc).join('、') + '</div>' : '');
+    document.getElementById('topics').innerHTML =
+      listOrEmpty((view.topicStack || []).slice().reverse(), function (t, i) {
+        return (i === 0 ? '<b>▶ ' : '　') + esc(t.topic) +
+          (t.kind === 'subtopic' ? ' <small>(小話題 ← ' + esc(t.parent || '') + ')</small>' : '') +
+          (i === 0 ? '</b>' : '');
+      });
     document.getElementById('obligations').innerHTML =
       listOrEmpty(view.obligations, function (o) {
         return esc(o.question) + ' <small>(' + esc(o.expects) + ')</small>';
