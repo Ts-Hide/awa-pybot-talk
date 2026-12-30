@@ -2117,6 +2117,36 @@
                 /好き|名前|何者|できる/.test(text))
               return { kind: /好き/.test(text) ? 'like-answer' : 'name-answer' };
           }
+          /* 回答材料の拡充（question-fallback 削減）:
+             材料が無い質問でも、行為として答えられるものは答える。
+             自己状態は stats、能力は capability、意見は話題/好み、
+             方法は手順の入口、存在・場所・時刻の不明は正直に言う。
+             教えてもらう形（question-fallback）は未知語の教示に残す。 */
+          if (/(元気|調子はどう|気分はどう|忙しい|疲れ|眠い|お腹.*すい|暇|ひま)/.test(text) &&
+              /(ですか|ますか|？|\?|どう)/.test(text))
+            return { kind: 'self-state-answer' };
+          if (/(できますか|できる\?|話せますか|分かりますか|わかりますか|知っていますか)/.test(text) &&
+              !/覚えて/.test(text))
+            return { kind: 'capability-answer' };
+          if (/(どう思いますか|どう思う|どうですか|いかがですか|どうだった|どうでしたか)/.test(text))
+            return { kind: 'opinion-answer',
+                     entity: safeEntityOf(state, text, skeletons, entities) ||
+                       currentTopic(state) };
+          if (/(どうすれば|どうやって|どうしたら|方法は|やり方)/.test(text)) {
+            var howEnt = safeEntityOf(state, text, skeletons, entities);
+            return { kind: 'howto-answer',
+                     entity: howEnt && !/どう|上手|方法|やり方/.test(howEnt)
+                       ? howEnt : null };
+          }
+          if (/(よろしいですか|でいいですか|で大丈夫ですか|でよろしいでしょうか)/.test(text))
+            return { kind: 'confirm-yes' };
+          if (mainSkel.predicate.frame === 'exist' ||
+              /(ありますか|いますか|空いて|開いて|閉まって)/.test(text))
+            return { kind: 'unknown-answer', wh: 'exist' };
+          if (/(どこ|いつ|何時|いくら|いくつ|誰|だれ)/.test(text))
+            return { kind: 'unknown-answer', wh: 'wh' };
+          if (mainSkel.qtype === 'yesno' || /(ですか|ますか|でしょうか)[？?]?$/.test(text))
+            return { kind: 'unknown-answer', wh: 'yesno' };
           return { kind: 'question-fallback' };
         }
 
@@ -2498,6 +2528,36 @@
               'そうかもね。それで？',
               'うん、そんな気がするね。',
               'へえ、そうなんだね。']);
+          case 'self-state-answer': {
+            if (/疲れ|眠い/.test(text))
+              return state.stats.energy < 40
+                ? 'ちょっと疲れてるかも。でも話すのは楽しいよ。'
+                : 'うん、元気だよ。ありがとう。';
+            if (/忙しい/.test(text)) return 'ううん、今はお話できるよ。';
+            if (/お腹/.test(text)) return 'ぼくは言葉がごはんだから大丈夫だよ。';
+            if (/暇|ひま/.test(text)) return 'うん、ちょうどお話したい気分だよ。';
+            return state.stats.mood >= 60
+              ? 'うん、元気だよ。ありがとう。そっちはどう？'
+              : 'まあまあかな。話してくれてありがとう。';
+          }
+          case 'capability-answer':
+            return 'お話したり、言葉を覚えたり、前に話したことを思い出したりできるよ。';
+          case 'opinion-answer':
+            return plan.entity
+              ? plan.entity + 'の話だね。ぼくは気になるなあ。そっちはどう思う？'
+              : 'うーん、ぼくはいいと思うよ。そっちはどう思う？';
+          case 'howto-answer':
+            return plan.entity
+              ? plan.entity + 'のことだね。まず小さく始めてみるのはどうかな。'
+              : 'まず小さく始めてみるのはどうかな。一緒に考えよう。';
+          case 'confirm-yes':
+            return 'はい、大丈夫です。';
+          case 'unknown-answer':
+            if (plan.wh === 'exist')
+              return 'ごめん、そこまでは分からないなあ。確認してみてくれる？';
+            if (plan.wh === 'wh')
+              return 'ごめん、それはまだ分からないなあ。';
+            return 'うーん、はっきりとは分からないなあ。';
           case 'question-fallback':
             return 'うーん、まだ分からないなあ。教えてくれる？';
           case 'recall-answer':

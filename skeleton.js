@@ -31,7 +31,7 @@
   var NOUN_CLASS = Lexicon ? Lexicon.NOUN_CLASS : {};
   var ACTS = Lexicon ? Lexicon.ACTS : {};
 
-  var TIME_WORDS = ['今日','明日','昨日','今朝','今晩','今','朝','夜','来月','先月','先週','来週','週末','さっき','あとで'];
+  var TIME_WORDS = ['今日','明日','昨日','今朝','今晩','今','朝','夜','来月','先月','先週','来週','週末','さっき','あとで','毎朝','毎晩','毎日','毎週'];
   var WH = { '何':'thing','なに':'thing','誰':'person','だれ':'person','どこ':'place',
              'いつ':'time','なぜ':'reason','どうして':'reason','どう':'manner','いくつ':'quantity' };
 
@@ -126,7 +126,9 @@
         if (seg.length === 1 && /[ぁ-んァ-ヶ]/.test(seg) && !NOUN_CLASS[seg])
           continue;
       }
-      var chosen = cands[0];
+      var chosen = cands.filter(function (c) {
+        return c.entry.lemma === core.slice(-len);
+      })[0] || cands[0];
       if (!boundary(prefix)) {
         for (var i = 0; i < cands.length; i++) {
           /* same surface => same prefix; boundary is prefix-only,
@@ -408,7 +410,8 @@
     /* subordinate clause: Xので/から/けど Y -> main clause Y,
        X kept as reason/contrast modifier */
     var sub = core.match(/^(.+?)(ので|から|けど|けれど|けれども)(.+)$/);
-    if (sub && findPredicate(sub[3])) {
+    if (sub && findPredicate(sub[3]) &&
+        (sub[2] !== 'から' || findPredicate(sub[1]))) {
       var main = analyzeOne(sub[3] + (isQ ? '？' : ''), opts);
       main.modifiers[sub[2] === 'けど' || sub[2].indexOf('けれど') === 0 ? 'contrast' : 'reason'] =
         ref(sub[1], null);
@@ -609,6 +612,26 @@
     phrases.forEach(function (ph) {
       var t = ph.text.replace(/^(ところで|それで|じゃあ|あのね|えっと|あの)/, '');
       if (!t) return;
+      /* 部屋には本がある: には の は が次の句頭に残る形を落とす */
+      if (ph.particle === 'が' && t.charAt(0) === 'は' && t.length > 1)
+        t = t.slice(1);
+      /* 句頭に飲み込まれた時間語・副詞を分離する:
+         昨日京都で / 明日友達と / ゆっくりドアを / 毎朝公園を。
+         生成語順は時間→主語→場所…、様態は述語直前へ戻る。 */
+      for (var twi = 0; TIME_WORDS.indexOf(t) < 0 && twi < TIME_WORDS.length; twi++) {
+        var tw2 = TIME_WORDS[twi];
+        if (tw2.length >= 2 && t.indexOf(tw2) === 0 && t.length > tw2.length &&
+            !skel.modifiers.time) {
+          skel.modifiers.time = ref(tw2, null);
+          t = t.slice(tw2.length);
+          break;
+        }
+      }
+      var advHead = t.match(/^(ゆっくり|早く|速く|静かに|丁寧に|上手に)(.+)$/);
+      if (advHead && ph.particle && !skel.modifiers.manner) {
+        skel.modifiers.manner = ref(advHead[1].replace(/に$/, ''), null);
+        t = advHead[2];
+      }
       if (ADVERBS.indexOf(t) >= 0 && !ph.particle) { skel.modifiers.manner = ref(t, null); return; }
       /* 副詞が目的語句の末尾に飲み込まれた形を分離する:
          資料まだ作ってない -> 資料 + まだ + 作っていない。
@@ -639,7 +662,9 @@
           if (!skel.roles.ARG1) skel.roles.ARG1 = ref(t, 'を');
           break;
         case 'に':
-          if (MASU_STEMS[t]) skel.modifiers.purpose = ref(t, 'に');
+          if (['上手','下手','得意','苦手','静か','丁寧'].indexOf(t) >= 0)
+            skel.modifiers.manner = ref(t, 'に');
+          else if (MASU_STEMS[t]) skel.modifiers.purpose = ref(t, 'に');
           else if (NOUN_CLASS[t] === 'time') skel.modifiers.time = ref(t, 'に');
           else if (!skel.roles.ARG2) skel.roles.ARG2 = ref(t, 'に');
           else skel.modifiers.goal = ref(t, 'に');
@@ -679,6 +704,10 @@
           }
           break;
         }
+        case 'まで':
+          skel.modifiers.goal = ref(t, 'まで'); break;
+        case 'から':
+          skel.modifiers.source = ref(t, 'から'); break;
         default: /* no particle: copula complement / bare object / adverb */
           if (entry.kind === 'copula' && !skel.roles.ARG1) skel.roles.ARG1 = ref(t, null);
           else if (!skel.roles.ARG1 && entry.roles.ARG1) skel.roles.ARG1 = ref(t, null);
@@ -687,6 +716,16 @@
       }
     });
 
+    /* 存在文の主題は場所ではなく存在物:
+       本は机の上にある / 猫は庭にいる -> ARG1=本/猫, ARG2=場所。
+       部屋には本がある の場所主題（ARG2既出・ARG1あり）は触らない。 */
+    if (entry.frame === 'exist' && topic && skel.roles.ARG2 &&
+        (!skel.roles.ARG1 || skel.roles.ARG1.zero) &&
+        topic.text !== skel.roles.ARG2.text) {
+      skel.roles.ARG1 = topic;
+      if (skel.modifiers.place && skel.modifiers.place.text === topic.text)
+        delete skel.modifiers.place;
+    }
     /* copula subtype: name / identity / definition (teach only
        for unknown topics) / classification (assertion) */
     if (entry.frame === 'copula' && skel.roles.ARG0 && skel.roles.ARG1) {
@@ -1010,7 +1049,12 @@
     if (skel.modifiers.condition) parts.push(skel.modifiers.condition.text);
     if (skel.modifiers.reason) parts.push(skel.modifiers.reason.text + 'ので');
     if (skel.modifiers.contrast) parts.push(skel.modifiers.contrast.text + 'けど');
-    if (skel.modifiers.time) parts.push(skel.modifiers.time.text + 'は');
+    /* 時間の は は主語が省略された時だけ（昨日は京都で…）。
+       主語明示では 昨日私は… と重ねない。 */
+    if (skel.modifiers.time) parts.push(skel.modifiers.time.text +
+      (skel.modifiers.time.case === 'に' ? 'に'
+        : (skel.modifiers.time.case === 'は' || !skel.modifiers.time.case &&
+           (!skel.roles.ARG0 || skel.roles.ARG0.zero)) ? 'は' : ''));
     /* 生成語順: 条件・理由・時間 → 主語 → 場所／道具／原因／同伴／
        起点 → 相手（ARG2）→ 目的語（ARG1）→ 様態・目的 → 述語。
        目的語を場所より前に置くと「ファミコンを家でします」
@@ -1031,8 +1075,16 @@
     pushRole('ARG0');
     ['place', 'instrument', 'cause', 'comitative', 'source']
       .forEach(pushModifier);
-    pushRole('ARG2');
-    pushRole('ARG1');
+    /* 存在文: 主題は（本は机の上に）先、が（部屋に本が）は後 */
+    if (entry.frame === 'exist' && skel.roles.ARG1 &&
+        skel.roles.ARG1.case === 'は') {
+      pushRole('ARG1'); pushRole('ARG2');
+    } else if (entry.frame === 'exist') {
+      pushRole('ARG2'); pushRole('ARG1');
+    } else {
+      pushRole('ARG2');
+      pushRole('ARG1');
+    }
     ['manner', 'purpose'].forEach(pushModifier);
     if (skel.modifiers.goal && !(skel.roles.ARG2 &&
         skel.roles.ARG2.text === skel.modifiers.goal.text))

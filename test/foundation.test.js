@@ -610,4 +610,17 @@ ok(r.text.indexOf('青くを歌う') < 0, 'adverbial object not echoed: '+r.text
 r = c38.userTurn('あいうえおがかきくけこです');
 ok(r.text.indexOf('いうえお') < 0, 'hiragana nonsense not entity: '+r.text);
 
+/* 質問回答材料: 自己状態・能力・意見・方法・正直な不明 */
+var c39 = F.createController();
+c39.greeting(); c39.userTurn('テストです');
+eq(c39.userTurn('元気ですか？').plan.kind, 'self-state-answer', 'self state q');
+eq(c39.userTurn('日本語が話せますか？').plan.kind, 'capability-answer', 'capability q');
+eq(c39.userTurn('この映画はどうですか？').plan.kind, 'opinion-answer', 'opinion q');
+r = c39.userTurn('どうすれば上手になりますか？');
+eq(r.plan.kind, 'howto-answer', 'howto q');
+ok(r.text.indexOf('どうすれば上手のこと') < 0, 'howto entity clean: '+r.text);
+eq(c39.userTurn('近くに駅はありますか？').plan.kind, 'unknown-answer', 'exist unknown q');
+eq(c39.userTurn('明日は休みですか？').plan.kind, 'unknown-answer', 'yesno unknown q');
+eq(c39.userTurn('ゾルトラークって何？').plan.kind, 'learn-ask', 'unknown word still learn-ask');
+
 console.log('foundation.test.js: ' + n + ' assertions passed');

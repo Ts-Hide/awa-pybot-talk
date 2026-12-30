@@ -147,9 +147,18 @@
       F(te + 'みましょう', 'present', 'affirmative', 1, { aspect: 'trial', modality: 'volitional' }),
       F(te + 'みましょうか', 'present', 'affirmative', 1, { aspect: 'trial', modality: 'volitional', act: 'invitation' }),
       F(te + 'みませんか', 'present', 'affirmative', 1, { aspect: 'trial', act: 'invitation' }),
-      F(te + 'あげる', 'present', 'affirmative', 0, { aspect: 'benefactive' }),
-      F(te + 'くれる', 'present', 'affirmative', 0, { aspect: 'benefactive' }),
-      F(te + 'もらう', 'present', 'affirmative', 0, { aspect: 'benefactive' }),
+      F(te + 'あげる', 'present', 'affirmative', 0, { aspect: 'benefactive:ageru' }),
+      F(te + 'あげます', 'present', 'affirmative', 1, { aspect: 'benefactive:ageru' }),
+      F(te + 'あげた', 'past', 'affirmative', 0, { aspect: 'benefactive:ageru' }),
+      F(te + 'あげました', 'past', 'affirmative', 1, { aspect: 'benefactive:ageru' }),
+      F(te + 'くれる', 'present', 'affirmative', 0, { aspect: 'benefactive:kureru' }),
+      F(te + 'くれます', 'present', 'affirmative', 1, { aspect: 'benefactive:kureru' }),
+      F(te + 'くれた', 'past', 'affirmative', 0, { aspect: 'benefactive:kureru' }),
+      F(te + 'くれました', 'past', 'affirmative', 1, { aspect: 'benefactive:kureru' }),
+      F(te + 'もらう', 'present', 'affirmative', 0, { aspect: 'benefactive:morau' }),
+      F(te + 'もらいます', 'present', 'affirmative', 1, { aspect: 'benefactive:morau' }),
+      F(te + 'もらった', 'past', 'affirmative', 0, { aspect: 'benefactive:morau' }),
+      F(te + 'もらいました', 'past', 'affirmative', 1, { aspect: 'benefactive:morau' }),
       F(te + 'もらえますか', 'present', 'affirmative', 1, { aspect: 'benefactive', act: 'request' }),
       F(te + 'もらえませんか', 'present', 'affirmative', 1, { aspect: 'benefactive', act: 'request' }),
       F(te + 'いただけますか', 'present', 'affirmative', 1, { aspect: 'benefactive', act: 'request' }),
@@ -290,7 +299,8 @@
     ['上達する','improve','I','s'],['担当する','beInCharge','T','s'],
     ['入院する','beHospitalized','I','s'],['気にする','mind','T','s'],
     ['見当たる','beFound','I','g'],['申し込む','apply','TG','g'],['贈る','gift','TG','g'],
-    ['着替える','changeClothes','I','i'],['想像する','imagine','T','s'],['付ける','attach','TG','i']
+    ['着替える','changeClothes','I','i'],['想像する','imagine','T','s'],['付ける','attach','TG','i'],
+    ['受ける','receive','T','i'],['診る','examine','T','i'],['弾く','playInstrument','T','g']
   ];
   /* adjectives: [lemma, frame, rolesCode, 'i'|'na'] */
   var ADJECTIVES = [

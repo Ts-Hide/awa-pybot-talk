@@ -87,7 +87,9 @@ const PLAN_CATEGORY = {
   'request-decline': 'assert', 'fallback': 'other', 'chatty': 'assert',
   'brief': 'ack', 'quiet': 'ack', 'play': 'assert', 'shiritori': 'assert',
   'count': 'assert', 'accept-correction': 'ack', 'correction-unclear': 'question',
-  'probability-answer': 'assert', 'speculation-receive': 'ack',
+  'probability-answer': 'assert', 'self-state-answer': 'assert',
+  'capability-answer': 'assert', 'opinion-answer': 'assert',
+  'howto-answer': 'assert', 'unknown-answer': 'assert', 'confirm-yes': 'ack', 'speculation-receive': 'ack',
   'drop-obligation': 'ack',
 };
 
