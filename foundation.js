@@ -2941,6 +2941,16 @@
               if (inCat.length)
                 return 'うん、覚えてるよ。' + (nm ? nm + 'さんは' : '') +
                   inCat.join('と') + 'が好きなんだよね。';
+              /* 推論 R1（INFERENCE_DESIGN.md）: 味属性の好みから
+                 食べ物カテゴリへ接続する。品目は捏造せず、
+                 根拠を添えて確かめる形で答える。 */
+              var taste = plan.category === 'food' && likes.filter(
+                function (l) { return likeCategory(l, state) === 'taste'; }
+              )[0];
+              if (taste)
+                return '食べ物そのものはまだ聞いてないけど、' +
+                  (nm ? nm + 'さんは' : '') + taste +
+                  'が好きって言ってたね。そういう味が好きなのかな？';
               return '好きな' + likeCategoryLabel(plan.category) +
                 'は、まだ聞いてなかったなあ。教えてくれる？';
             }

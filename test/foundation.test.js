@@ -529,8 +529,9 @@ var c32 = F.createController();
 c32.greeting(); c32.userTurn('咲琴と申します');
 c32.userTurn('辛口が好きです');
 r = c32.userTurn('私の好きな食べ物は何ですか');
-ok(r.text.indexOf('辛口') < 0 && /まだ聞いてなかった/.test(r.text),
-   'food question does not answer taste attribute: '+r.text);
+ok(/食べ物そのものはまだ聞いてないけど/.test(r.text) &&
+   /辛口が好きって言ってたね/.test(r.text),
+   'food question cites taste inference without inventing item: '+r.text);
 c32.userTurn('カレーが好きです');
 r = c32.userTurn('私の好きな食べ物は何ですか');
 ok(/カレー/.test(r.text) && r.text.indexOf('辛口') < 0,
