@@ -325,4 +325,24 @@ eq(K.analyze('上の子の分はないのです')[0].act, 'assert', 'explanatory
   ok(K.generate(r).indexOf(p[1]) === 0, 'condition generated first: '+p[0]);
 });
 
+/* teach mislearning boundary + generation word order + safe-assert warnings */
+ok(K.analyze('人生って旅みたいなものだね')[0].act !== 'teach',
+   'simile is not a definition teach');
+ok(!K.plausibleDefinition('昨日山へ行って見たもの', '石積みのこと'),
+   'clause-length word is not a definition word');
+ok(K.plausibleDefinition('ケルン', '石積みのこと'),
+   'short term + noun complement is a definition');
+eq(K.generate(K.analyze('雨なら家でファミコンをします')[0]),
+   '雨なら家でファミコンをします', 'place before object in generation');
+eq(K.generate(K.analyze('昨日京都で写真を撮りました')[0]),
+   '昨日は京都で写真を撮りました', 'time/place/object generation order');
+eq(K.generate(K.analyze('資料まだ作ってない')[0]),
+   '資料をまだ作っていない', 'manner stays before predicate');
+ok((K.analyze('量子の月が青く歌います')[0].parseWarnings || [])
+     .indexOf('adverbial-object') >= 0, 'adverbial object warning');
+ok((K.analyze('あれがそれです')[0].parseWarnings || [])
+     .indexOf('copula-clause-complement') >= 0, 'copula clause warning');
+ok((K.analyze('机が夢を食べます')[0].parseWarnings || [])
+     .indexOf('selectional-mismatch') >= 0, 'selectional mismatch warning');
+
 console.log('skeleton.test.js: ' + n + ' assertions passed');

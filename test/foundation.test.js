@@ -552,4 +552,62 @@ ok(r.text.indexOf('晴れたら') === 0 &&
    r.text.indexOf('外に晴れたら') < 0,
    'conditional word order preserved: '+r.text);
 
+/* 継続ループ: 教示誤学習・free義務・好みカテゴリ文脈・安全主張境界 */
+var c34 = F.createController();
+c34.greeting(); c34.userTurn('テストです');
+r = c34.userTurn('人生って旅みたいなものだね');
+ok(!c34.view().facts['人生'], 'simile not learned as fact');
+r = c34.userTurn('ケルンとは石積みのことです');
+eq(c34.view().facts['ケルン'], '石積みのこと', 'real definition still learned');
+var c35 = F.createController();
+c35.greeting(); c35.userTurn('テストです');
+c35.userTurn('食べ物ではモンブランが好きです');
+eq(c35.view().likeCategories['モンブラン'], 'food',
+   'like category context retained (food)');
+r = c35.userTurn('私の好きな食べ物は何だっけ？');
+ok(/モンブラン/.test(r.text), 'unknown-string food like recalled: '+r.text);
+var c36 = F.createController();
+c36.greeting(); c36.userTurn('テストです');
+c36.userTurn('好きな飲み物はルイボスです');
+eq(c36.view().likeCategories['ルイボス'], 'drink',
+   'explicit like statement category retained');
+r = c36.userTurn('私の好きな飲み物は何だっけ？');
+ok(/ルイボス/.test(r.text), 'explicit drink like recalled: '+r.text);
+var c37 = F.createController();
+c37.greeting(); c37.userTurn('テストです');
+r = c37.userTurn('私の好きな食べ物は何だっけ？');
+ok(c37.view().obligations.some(function(o){return o.expects==='free';}),
+   'unknown category like question leaves obligation');
+r = c37.userTurn('モンブラン');
+eq(c37.view().likeCategories['モンブラン'], 'food',
+   'short answer to category question retained');
+ok(c37.view().topicStack.length === 0,
+   'short like answer not pushed as topic');
+/* free義務: 話題転換・質問は答えでなく、秘密は辞退、詳細は答え */
+function freeCase(answer) {
+  var c = F.createController();
+  c.greeting(); c.userTurn('テストです');
+  c.userTurn('昨日山へ行きました'); c.userTurn('頂上まで登りました');
+  return { c: c, r: c.userTurn(answer) };
+}
+var fc = freeCase('ところで、猫が好きです');
+eq(fc.r.verdict.verdict, 'unaddressed', 'topic shift does not discharge free');
+ok(fc.c.view().obligations.length > 0, 'free obligation remains after shift');
+fc = freeCase('何の話だっけ？');
+eq(fc.r.verdict.verdict, 'unaddressed', 'question does not discharge free');
+fc = freeCase('それは秘密です');
+eq(fc.r.verdict.verdict, 'declined', 'secret is declined, not match');
+fc = freeCase('頂上で朝焼けを見ました');
+eq(fc.r.verdict.verdict, 'match', 'detail proposition discharges free');
+/* 安全主張境界 */
+var c38 = F.createController();
+c38.greeting(); c38.userTurn('テストです');
+r = c38.userTurn('雨の音が心に残ります');
+eq(r.plan.kind, 'receive-assert', 'rain sound assert received');
+ok(/雨の音/.test(r.text), 'rain sound entity mentioned: '+r.text);
+r = c38.userTurn('量子の月が青く歌います');
+ok(r.text.indexOf('青くを歌う') < 0, 'adverbial object not echoed: '+r.text);
+r = c38.userTurn('あいうえおがかきくけこです');
+ok(r.text.indexOf('いうえお') < 0, 'hiragana nonsense not entity: '+r.text);
+
 console.log('foundation.test.js: ' + n + ' assertions passed');

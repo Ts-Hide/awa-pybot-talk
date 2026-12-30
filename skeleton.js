@@ -159,8 +159,38 @@
       .replace(/(です|だ|である|ですか|だか|だっけ|でしたか)[？?]?$/, '');
     return WH_WORDS.indexOf(c) >= 0;
   }
+  /* 教示誤学習の境界: 定義として facts に入れてよいのは、
+     短い名詞句の語と、名詞句らしい補部だけ。節全体を語として
+     飲み込んだ形（実コーパスで語長が数十文字になる）や、
+     比喩・評価だけの補部（人生って旅みたいなもの／仕事って大変）は
+     主張として受け止め、定義としては学習しない。 */
+  function plausibleDefinition(word, complement) {
+    var w = String(word || '').trim()
+      .replace(/^(あの|えっと|あ|ねえ)[、\s]*/, '');
+    var c = String(complement || '').trim()
+      .replace(/^[…\s]+/, '').replace(/[。…]+$/, '');
+    if (!w || !c || w.length > 16 || c.length > 80) return false;
+    if (/[、。！？!?…\s]/.test(w)) return false;
+    if (DEMONSTRATIVES.indexOf(w) >= 0) return false;
+    if (/^(私|ぼく|僕|あなた|彼|彼女|今日|明日|昨日|今朝|今夜|これ|それ|あれ|ここ|そこ|あそこ)$/.test(w))
+      return false;
+    /* 語の中に格助詞＋述語らしい続きがある形は節の飲み込み */
+    if (w.length >= 5 && /[はがをにへでと][一-龠ァ-ヶぁ-ん]{2,}/.test(w) &&
+        !/^[ぁ-ん]+$/.test(w)) return false;
+    if (/(した|している|していた|ます|ました|ません|です|だった|でしょう|かな|かも|けど|けれど|ので|から|のに|ながら)$/.test(w))
+      return false;
+    if (isWhComplement(c)) return false;
+    if (/(みたい|よう|そう)(なもの|なこと|だ|です)?$/.test(c)) return false;
+    if (/^(大事|大変|暑い|寒い|高い|低い|面白い|楽しい|うれしい|悲しい|好き|嫌い|忙しい|難しい|簡単)$/.test(c))
+      return false;
+    if (!/(こと|もの|やつ)$/.test(c) &&
+        /(ます|ました|ません|している|していた|した|する|できる|ある|いる|たい|ない)$/.test(c))
+      return false;
+    return true;
+  }
   function isDefinitionTopic(topic, complement) {
     if (!topic || !complement) return false;
+    if (!plausibleDefinition(topic, complement)) return false;
     if (isWhComplement(complement)) return false;
     if (NOUN_CLASS[topic]) return false;
     if (DEMONSTRATIVES.indexOf(topic) >= 0) return false;
@@ -431,16 +461,26 @@
         (!wholePred || wholePred.entry.frame === 'copula')) {
       var comp = defM[3].replace(/(だ|です|である)$/, '');
       var compPred = findPredicate(defM[3]);
-      if (comp && (!compPred || compPred.entry.frame === 'copula')) {
+      var defWord = defM[1].replace(/^(あの|えっと|あ|ねえ)/, '');
+      var explicit = defM[2] !== 'って';
+      /* 節全体を語として飲み込んだ形は定義にしない。明示マーカーで
+         語の直前だけが名詞句として切り出せる場合のみ救済する。 */
+      if (explicit && !plausibleDefinition(defWord, comp)) {
+        var tail = defWord.split(/[、。]/).pop()
+          .split(/[はがをにへでと]/).pop();
+        if (tail && tail !== defWord && plausibleDefinition(tail, comp))
+          defWord = tail;
+      }
+      if (comp && plausibleDefinition(defWord, comp) &&
+          (!compPred || compPred.entry.frame === 'copula')) {
         skel.predicate = { lemma: 'だ', frame: 'copula', surface: 'だ' };
         skel.patternId = 'copula:だ';
-        skel.roles.ARG0 = ref(defM[1], 'は');
+        skel.roles.ARG0 = ref(defWord, 'は');
         skel.roles.ARG1 = ref(comp, null);
-        var explicit = defM[2] !== 'って';
-        skel.subtype = /名前$/.test(defM[1]) ? 'name'
+        skel.subtype = /名前$/.test(defWord) ? 'name'
           : (skel.roles.ARG0.id === 'speaker' || skel.roles.ARG0.id === 'addressee')
             ? 'identity'
-            : (explicit || isDefinitionTopic(defM[1], comp)) ? 'definition' : 'classification';
+            : (explicit || isDefinitionTopic(defWord, comp)) ? 'definition' : 'classification';
         skel.confidence = 0.85;
         if (skel.subtype === 'definition') skel.act = 'teach';
         return skel;
@@ -833,6 +873,28 @@
           skel.act === 'assert')
         w.push('wh-as-assert');
     });
+    /* 安全主張の境界: 副詞形が目的語になった形（青くを歌う）や、
+       節全体がコピュラ補部になった形（あれがそれです）は
+       意味が取れたことにならない。復唱せず受け止め／修復へ。 */
+    if (roles.ARG1 && roles.ARG1.text &&
+        /(く|しく|早く|遅く|大きく|小さく)$/.test(roles.ARG1.text) &&
+        skel.predicate.frame !== 'copula')
+      w.push('adverbial-object');
+    if (skel.predicate.frame === 'copula' && skel.subtype !== 'definition' &&
+        roles.ARG1 && roles.ARG1.text && roles.ARG1.text.length >= 4 &&
+        /[はが]/.test(roles.ARG1.text) &&
+        (/(それ|これ|あれ)$/.test(roles.ARG1.text) ||
+         /^[ぁ-ん]+$/.test(roles.ARG1.text)))
+      w.push('copula-clause-complement');
+    /* 選択制限の明らかな不一致（机が夢を食べる／夢が机を食べる）は
+       比喩かもしれないが、骨格として復唱する確信はない。 */
+    var animateFrames = ['eat', 'drink', 'sing', 'see', 'hear', 'read',
+                         'write', 'speak', 'think', 'sleep', 'walk', 'run'];
+    if (animateFrames.indexOf(skel.predicate.frame) >= 0 &&
+        roles.ARG0 && !roles.ARG0.zero &&
+        ['thing', 'emotion', 'time', 'place', 'food', 'instrument']
+          .indexOf(roles.ARG0.class) >= 0)
+      w.push('selectional-mismatch');
     return w.filter(function (x, i) { return w.indexOf(x) === i; });
   }
   function markParseWarnings(skel) {
@@ -949,18 +1011,29 @@
     if (skel.modifiers.reason) parts.push(skel.modifiers.reason.text + 'ので');
     if (skel.modifiers.contrast) parts.push(skel.modifiers.contrast.text + 'けど');
     if (skel.modifiers.time) parts.push(skel.modifiers.time.text + 'は');
-    ['ARG0', 'ARG2', 'ARG1'].forEach(function (r) {
+    /* 生成語順: 条件・理由・時間 → 主語 → 場所／道具／原因／同伴／
+       起点 → 相手（ARG2）→ 目的語（ARG1）→ 様態・目的 → 述語。
+       目的語を場所より前に置くと「ファミコンを家でします」
+       「写真を京都で撮りました」と不自然になる。様態（まだ等）は
+       述語直前が自然（資料をまだ作っていない）。 */
+    function pushRole(r) {
       var v = skel.roles[r];
       if (!v || v.zero) return;
       var particle = v.case || entry.roles[r];
       if (particle == null) particle = '';
-      /* wh ARG1 of copula generated as 何ですか form below */
       parts.push(v.text + particle);
-    });
-    ['place','instrument','cause','comitative','source','purpose','manner'].forEach(function (m) {
+    }
+    function pushModifier(m) {
       var v = skel.modifiers[m];
-      if (v && !v.zero) parts.push(v.text + (v.case || (m === 'manner' ? '' : 'で')));
-    });
+      if (v && !v.zero)
+        parts.push(v.text + (v.case || (m === 'manner' ? '' : 'で')));
+    }
+    pushRole('ARG0');
+    ['place', 'instrument', 'cause', 'comitative', 'source']
+      .forEach(pushModifier);
+    pushRole('ARG2');
+    pushRole('ARG1');
+    ['manner', 'purpose'].forEach(pushModifier);
     if (skel.modifiers.goal && !(skel.roles.ARG2 &&
         skel.roles.ARG2.text === skel.modifiers.goal.text))
       parts.push(skel.modifiers.goal.text + (skel.modifiers.goal.case || 'へ'));
@@ -1018,6 +1091,7 @@
     if (skel.act !== 'question' &&
         skel.predicate.frame === 'copula' && skel.subtype === 'definition' &&
         skel.roles.ARG0 && skel.roles.ARG1 &&
+        plausibleDefinition(skel.roles.ARG0.text, skel.roles.ARG1.text) &&
         !isWhComplement(skel.roles.ARG1.text)) {
       return { word: skel.roles.ARG0.text
                  .replace(/^(あの|えっと|あ|ねえ)[、\s]*/, ''),
@@ -1078,6 +1152,7 @@
     parseWarnings: parseWarnings,
     stripDiscoursePrefix: stripDiscoursePrefix,
     learnWordClass: learnWordClass, toStateAct: toStateAct,
+    plausibleDefinition: plausibleDefinition,
     LEXICON: LEXICON, NOUN_CLASS: NOUN_CLASS, ACTS: ACTS,
   };
 });

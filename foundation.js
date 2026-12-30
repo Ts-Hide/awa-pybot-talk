@@ -28,7 +28,8 @@
       obligations: [],    // {id,expects,options,question,sinceTurn,expiresTurn,attempts,unaddressed,meta}
       commitments: [],    // {id,kind,by,text,sinceTurn,status}
       facts: {}, factsHistory: {},
-      profile: { userName: null, likes: [], dislikes: [], exchanges: 0 },
+      profile: { userName: null, likes: [], likeCategories: {},
+                 dislikes: [], exchanges: 0 },
       stats: { mood: 60, affection: 30, energy: 80, curiosity: 60 },
       verbosity: 1,
       /* 話題スタック: 現在の話題 = 先頭（末尾）。転換は上書きでなく
@@ -121,7 +122,8 @@
   function cleanEntityCandidate(v) {
     if (!v) return null;
     var t = String(v).trim()
-      .replace(/^(ところで|話は変わるけど|そういえば|えっと|あのね|あの|あ|ねえ)[、\s]*/, '')
+      .replace(/^(ところで|話は変わるけど|そういえば|えっと|あのね|ねえ)[、\s]*/, '')
+      .replace(/^(あの|あ)[、\s]+/, '')
       .replace(/^[はがをにへともの]+/, '')
       .replace(/(の話|について|まだ|もう|…+)$/, '')
       .replace(/(は|が|を|に|へ|で|も|の)$/, '')
@@ -131,6 +133,9 @@
         !/(朝ごはん|昼ごはん|晩ごはん|ごはん)$/.test(t))
       t = t.split(/[はがをにへとも]/).pop();
     if (!t || t.length > 10) return null;
+    if (/って|とは|というのは/.test(t)) return null;
+    if (/(だね|だよ|ですよ|ますよ|よね|みたいなもの|みたいなこと)$/.test(t))
+      return null;
     if (t.length < 2 && !/[一-龠ァ-ヶ]/.test(t)) return null;
     if (/[、。！？!?…\s]/.test(t)) return null;
     if (/^(私|わたし|僕|ぼく|あなた|今日|明日|昨日|今朝|今夜|来月|今月|去年|今年|来年|先月|普段|話|何|なに|誰|どこ|いつ|好き|楽しみ|こと|もの|やつ|ため|まだ|もう|心|気持ち|感じ)$/.test(t))
@@ -142,6 +147,8 @@
       return null;
     if (/^(撮る|持つ|行く|来る|見る|食べる|飲む|する|なる|ある|いる|ハマってる|持ってて|撮るの)$/.test(t))
       return null;
+    if (t.length <= 4 && /(読む|見る|聞く|行く|来る|する|なる|ある|いる|食べる|飲む|撮る|持つ)$/.test(t))
+      return null;
     if (/(て|で)$/.test(t) && t.length > 2) return null;
     if (/^[んっ]/.test(t)) return null;
     if (!/[一-龠ァ-ヶ]/.test(t) && t.length < 3) return null;
@@ -152,6 +159,17 @@
     function add(raw, score, pos) {
       var t = cleanEntityCandidate(raw);
       if (!t) return;
+      /* 安全主張の境界: 未知の長いひらがな列（あいうえお等）は
+         実体として受け止めない。既知の好み・事実・話題なら可。 */
+      if (/^[ぁ-ん]+$/.test(t) && t.length >= 5 &&
+          !(state && ((state.facts && state.facts[t]) ||
+                      (state.profile &&
+                       state.profile.likes.indexOf(t) >= 0) ||
+                      currentTopic(state) === t))) return;
+      /* 長いひらがな列の途中から切り出した部分文字列
+         （あいうえお -> いうえお）は実体ではない */
+      if (/^[ぁ-ん]+$/.test(t) && typeof pos === 'number' && pos > 0 &&
+          /[ぁ-ん]/.test(String(text || '').charAt(pos - 1))) return;
       var s = score + Math.min(pos || 0, 40) / 100;
       if (state && state.facts && state.facts[t]) s += 5;
       if (state && state.profile &&
@@ -182,6 +200,11 @@
       add(e, 2, String(text || '').indexOf(e));
     });
     var src = String(text || '');
+    /* 所有格の名詞句を先に拾う（雨の音が心に残ります -> 雨の音）。
+       汎用走査だと「音が心」のような助詞跨ぎ候補に負ける。 */
+    var possRe = /([一-龠ァ-ヶー]{1,6}の[一-龠ァ-ヶー]{1,8})(は|が|を|も|に|へ|で)/g;
+    var pm;
+    while ((pm = possRe.exec(src)) !== null) add(pm[1], 3.4, pm.index);
     var re = /([一-龠ァ-ヶーぁ-ん]{1,8}(?:の[一-龠ァ-ヶーぁ-ん]{1,6})?)(は|が|を|も|に|へ|で)/g;
     var m;
     while ((m = re.exec(src)) !== null)
@@ -192,6 +215,22 @@
     if (!scored.length) return null;
     scored.sort(function (a, b) { return b.score - a.score; });
     return scored[0].text;
+  }
+  /* 安全な平叙主張か（判定機修復を遮らない境界）。
+     未知述語でも、疑問でなく、実体が取れる平叙文は受け止める。
+     ただし実体が取れない／未知の長いひらがな列だけの文は
+     安全とは言わず、聞き返しに回す。復唱の可否は echoSafe が別に見る。 */
+  function isSafeAssert(state, text, skeletons, entities) {
+    var src = String(text || '').trim();
+    if (src.length < 4) return false;
+    if (/[？?]$|ですか|ますか|何ですか|って何|とは何/.test(src)) return false;
+    if (!/(ます|です|だ|心配|残ります|残る|好き|たい|ない|あります|います|れる|られる|い|よ|ね)$/
+          .test(src.replace(/[。！!]+$/, ''))) return false;
+    var entity = safeEntityOf(state, src, skeletons || [], entities || []);
+    if (!entity) return false;
+    if (/^(これ|それ|あれ|ここ|そこ|あそこ|話|こと|もの|感じ|心|気持ち)$/.test(entity))
+      return false;
+    return true;
   }
   function cleanDefinitionWord(word) {
     return String(word || '').trim()
@@ -217,11 +256,51 @@
     ['place', /(温泉|山|海|川|湖|公園|京都|沖縄|北海道|場所|星空|朝焼け|夕焼け|露天風呂)/],
     ['taste', /^(辛口|甘口|中辛|激辛|薄味|濃い味|甘い|辛い|酸っぱい)$/]
   ];
-  function likeCategory(like) {
+  function likeCategory(like, state) {
     var t = String(like || '').replace(/^[はがもを]+/, '');
+    /* 学習時のカテゴリ文脈を保持する。文字列から推定できない好み
+       （モンブラン／ルイボス／ポポー）でも、「食べ物では〜が好き」
+       「好きな食べ物は〜です」の文脈で答えられる。 */
+    if (state && state.profile && state.profile.likeCategories &&
+        state.profile.likeCategories[t])
+      return state.profile.likeCategories[t];
     for (var i = 0; i < LIKE_CATEGORIES.length; i++)
       if (LIKE_CATEGORIES[i][1].test(t)) return LIKE_CATEGORIES[i][0];
     return null;
+  }
+  var LIKE_CONTEXT_WORDS = {
+    '食べ物': 'food', '料理': 'food', '果物': 'food', '野菜': 'food',
+    '飲み物': 'drink', 'お茶': 'drink', '動物': 'animal', '魚': 'animal',
+    '本': 'book', '巻': 'book', '物語': 'book', '音楽': 'music',
+    '曲': 'music', '映画': 'movie', 'スポーツ': 'sport', '場所': 'place'
+  };
+  function likeContextCategory(text) {
+    var src = String(text || '');
+    var m = src.match(/好きな(食べ物|料理|果物|野菜|飲み物|動物|魚|本|巻|物語|音楽|曲|映画|スポーツ|場所)(?:は|なら|では)/) ||
+            src.match(/^(食べ物|料理|果物|野菜|飲み物|動物|魚|本|巻|物語|音楽|曲|映画|スポーツ|場所)(?:では|なら|は|について)/);
+    return m ? LIKE_CONTEXT_WORDS[m[1]] : null;
+  }
+  function partnerLikePlan(state, category) {
+    var plan = { kind: 'partner-like-answer', category: category };
+    if (category && !state.profile.likes.some(function (l) {
+          return likeCategory(l, state) === category;
+        }))
+      plan.question = { expects: 'free',
+        text: '好きな' + likeCategoryLabel(category) + 'は何？',
+        meta: { auto: true, likeCategory: category, stage: 'like-answer' } };
+    return plan;
+  }
+  function rememberLike(state, like, category) {
+    var t = String(like || '').replace(/^[はがもを]+/, '').trim()
+      .replace(/^(話を戻すと|ところで)[、\s]*/, '')
+      .replace(/[。！？!?…]+$/, '').trim();
+    if (!t || /^(話|こと|もの|感じ|ところ)$/.test(t) || /味$/.test(t))
+      return null;
+    if (state.profile.likes.indexOf(t) < 0) state.profile.likes.push(t);
+    if (!state.profile.likeCategories) state.profile.likeCategories = {};
+    var cat = category || likeCategory(t, state);
+    if (cat) state.profile.likeCategories[t] = cat;
+    return t;
   }
   function likeQuestionCategory(text) {
     var m = String(text || '').match(
@@ -704,7 +783,7 @@
   /* ================= ActMapper ================= */
   var REPAIR_PATTERNS = [/どういう意味/, /もう一回言って/, /もう一度言って/,
     /何て言った/, /なんて言った/, /^え[？?]?$/, /分からない.*意味/];
-  var DECLINED = /分からない|わからない|知らない|しらない|覚えてない/;
+  var DECLINED = /分からない|わからない|知らない|しらない|覚えてない|秘密です|秘密だ|言えない|答えたくない|特にない|何もない|思いつかない/;
   var YES = /^(はい|うん|そう|そうです|そうだよ|うんうん|もちろん|いいよ)/;
   var NO = /^(いいえ|違う|ちがう|そうじゃない|いや)/;
 
@@ -782,6 +861,10 @@
     if (/[。！？!?]/.test(word)) return true;
     if (WH_DEF.test(String(def).trim())) return true;
     if (/(ですか|ますか|でしょうか)[？?]?$/.test(String(def).trim())) return true;
+    /* 教示誤学習の境界は骨格側と共有する（節の飲み込み・比喩・
+       評価だけの補部は定義として学習しない）。 */
+    if (Skeleton.plausibleDefinition &&
+        !Skeleton.plausibleDefinition(word, def)) return true;
     return false;
   }
   function definitionOf(text, skeletons) {
@@ -805,8 +888,13 @@
       if (!m) continue;
       var word = cleanDefinitionWord(m[1]);
       var def = cleanDefinitionText(m[2]);
-      if (!isQuestionDefinition(word, def))
-        return { word: word, def: def };
+      if (isQuestionDefinition(word, def)) {
+        var tail = word.split(/[、。]/).pop().split(/[はがをにへでと]/).pop();
+        if (tail && tail !== word && !isQuestionDefinition(tail, def))
+          return { word: tail, def: def };
+        continue;
+      }
+      return { word: word, def: def };
     }
     return null;
   }
@@ -962,20 +1050,34 @@
         return null;
       }
       default: { /* free */
+        /* free義務の緩さ対策: 明示的な話題転換・質問・社交行為は
+           「詳細を聞かせて」への答えではない。秘密／特にない等は
+           DECLINED 側で辞退として義務を解消する。 */
         if (socialOnly || acts.indexOf('question') >= 0) return null;
+        if (/^(ところで|話は変わるけど|話は変わりますが|別の話だけど|関係ないけど|関係ない話だけど)[、\s]/.test(text))
+          return null;
+        if (/何の話|だっけ|ですか|ますか|[？?]$/.test(text)) return null;
         if (acts.indexOf('fragment') >= 0) {
-          value = text.replace(/[。．.!！?？…]+$/, '').trim();
-          if (value)
+          value = cleanTopicKeyword(text);
+          if (value && (isTopicKeyword(value) ||
+              (value.length >= 2 && cleanEntityCandidate(value))))
             return { expects: 'free', value: value, confidence: 0.85,
               how: 'free-keyword',
               skeleton: answerSkeleton('fragment', 'free-answer', value,
                                        0.85, text, 'free') };
+          return null;
         }
         if (acts.some(function (a) {
-              return ['assert', 'teach', 'emotion'].indexOf(a) >= 0; }))
-          return { expects: 'free', value: entitiesOf(skeletons[0])[0] || null,
+              return ['assert', 'teach', 'emotion'].indexOf(a) >= 0; })) {
+          var main = skeletons.filter(function (s) {
+            return ['assert', 'teach', 'emotion'].indexOf(s.act) >= 0;
+          })[0] || skeletons[0];
+          if (!main || text.replace(/[。！？!?…\s]/g, '').length < 4)
+            return null;
+          return { expects: 'free', value: entitiesOf(main)[0] || null,
             confidence: 0.7, how: 'free-proposition',
-            skeleton: skeletons[0] };
+            skeleton: main };
+        }
         return null;
       }
     }
@@ -1039,8 +1141,9 @@
       case 'name':
         return extractName(text, skeletons, context)
           ? { verdict: 'match' } : { verdict: 'mismatch' };
-      default: /* free */
-        return { verdict: 'match' };
+      default: /* free: 義務優先解釈が通らなければ答えていない。
+                  何を言っても match にしない（ISSUES 課題11）。 */
+        return { verdict: 'unaddressed' };
     }
   }
 
@@ -1469,23 +1572,36 @@
           effects.push({ type: 'learned', word: def.word });
         }
       }
+      /* 好みカテゴリ文脈の保持: 「食べ物ではモンブランが好き」
+         「好きな食べ物はモンブランです」「果物ならポポーが好き」は、
+         文字列推定できない好みでもカテゴリ付きで覚える。
+         カテゴリ質問への短い答え（pending.meta.likeCategory）も同様。 */
+      var likeCatContext = likeContextCategory(text) ||
+        (pending && pending.meta && pending.meta.likeCategory) ||
+        (currentTopic(state) &&
+         LIKE_CONTEXT_WORDS[currentTopic(state)]) || null;
+      var explicitLike = text.match(
+        /好きな(?:食べ物|料理|果物|野菜|飲み物|動物|魚|本|巻|物語|音楽|曲|映画|スポーツ|場所)は(.+?)(?:です|だよ|だ)?[。！!]?$/);
+      if (explicitLike && !/[？?]$|ですか|ますか|何|なに|だっけ/.test(text))
+        rememberLike(state, explicitLike[1], likeCatContext);
+      else if (pending && pending.meta && pending.meta.likeCategory &&
+               !/[？?]$/.test(text)) {
+        var shortLike = text.replace(/[。！!]+$/, '')
+          .replace(/(です|だよ|だ|が好きです|が好きだ|が好き)$/, '').trim();
+        if (shortLike && shortLike.length <= 16 &&
+            !/[、。はがをにへでと]/.test(shortLike))
+          rememberLike(state, shortLike, pending.meta.likeCategory);
+      }
       skeletons.forEach(function (s) {
         if (s.predicate && s.predicate.frame === 'like' && s.roles.ARG1 &&
             s.roles.ARG1.text && s.polarity !== 'negative') {
           /* 主題助詞の混入（「は夕顔の巻」）を記憶に定着させない */
-          var like = s.roles.ARG1.text.replace(/^[はがもを]+/, '').trim()
-            .replace(/^(話を戻すと|ところで)[、\s]*/, '');
-          if (like && !/^(話|こと|もの|感じ|ところ)$/.test(like) &&
-              !/味$/.test(like) && state.profile.likes.indexOf(like) < 0)
-            state.profile.likes.push(like);
+          rememberLike(state, s.roles.ARG1.text, likeCatContext);
           /* 並列「星空と温泉が好き」: comitative 側も好みとして覚える */
           var com = s.modifiers && s.modifiers.comitative;
-          if (com && com.text) {
-            var like2 = cleanEntityCandidate(com.text);
-            if (like2 && !/味$/.test(like2) &&
-                state.profile.likes.indexOf(like2) < 0)
-              state.profile.likes.push(like2);
-          }
+          if (com && com.text)
+            rememberLike(state, cleanEntityCandidate(com.text),
+                         likeCatContext);
         }
       });
 
@@ -1637,8 +1753,7 @@
               .test(text) ||
             /(私|わたし|僕|ぼく)が好きなのは[^。！？!?]*?(何|なに|だっけ|？|\?)/
               .test(text))
-          return { kind: 'partner-like-answer',
-                   category: likeQuestionCategory(text) };
+          return partnerLikePlan(state, likeQuestionCategory(text));
         if (/覚えて(る|いますか|ますか|いる)/.test(text)) {
           var earlyFact = findFactKeyInText(state, text);
           if (earlyFact) return { kind: 'recall-fact', word: earlyFact };
@@ -1651,10 +1766,7 @@
            安全な実体がある平叙文は受け止める（光源氏の母の…／
            日焼けが心配）。未知語の定義を聞く修復とは分ける。 */
         var safeAssertEntity = safeEntityOf(state, text, skeletons, entities);
-        var safeAssert = !!safeAssertEntity && text.length >= 4 &&
-          !/[？?]$|ですか|ますか|何ですか|って何|とは何/.test(text) &&
-          /(ます|です|だ|心配|残ります|残る|好き|たい|ない|あります|います|れる|られる|い|よ|ね)$/
-            .test(text.replace(/[。！!]+$/, ''));
+        var safeAssert = isSafeAssert(state, text, skeletons, entities);
         if (judgeRepair && safeAssert)
           return { kind: 'receive-assert', skeleton: mainSkel,
                    topicShift: false, entity: safeAssertEntity };
@@ -1752,12 +1864,13 @@
                       'scold', 'thanks', 'apology', 'greeting', 'question',
                       'farewell', 'promise', 'offer'].indexOf(t) >= 0;
             }));
+          if (meta0.stage === 'like-answer' && isKeyword)
+            return { kind: 'accept-detail', keyword: keyword };
           if (meta0.stage === 'detail' && isKeyword)
             return { kind: 'accept-detail', keyword: keyword };
           if (meta0.stage === 'answer' && isKeyword) {
-            if (/食べ物|料理|ごはん/.test(meta0.topic || '') &&
-                state.profile.likes.indexOf(keyword) < 0)
-              state.profile.likes.push(keyword);
+            if (/食べ物|料理|ごはん/.test(meta0.topic || ''))
+              rememberLike(state, keyword, 'food');
             return { kind: 'topic-answer', keyword: keyword,
                      topic: meta0.topic };
           }
@@ -1889,8 +2002,7 @@
         if (/(私|わたし|僕|ぼく)の好きな[^。！？!?]*?(何|なに|だっけ|ですか|？|\?)/
               .test(text) ||
             /(私|わたし|僕|ぼく)が好きなのは/.test(text))
-          return { kind: 'partner-like-answer',
-                   category: likeQuestionCategory(text) };
+          return partnerLikePlan(state, likeQuestionCategory(text));
 
         /* 行為として答えられる質問（ISSUES 課題1）:
            申し出質問→受諾、許可質問→許可。手がかりで限定する。 */
@@ -2299,7 +2411,7 @@
             }).filter(Boolean);
             if (plan.category) {
               var inCat = likes.filter(function (l) {
-                return likeCategory(l) === plan.category;
+                return likeCategory(l, state) === plan.category;
               });
               if (inCat.length)
                 return 'うん、覚えてるよ。' + (nm ? nm + 'さんは' : '') +
@@ -2480,6 +2592,7 @@
         stats: clone(state.stats),
         userName: state.profile.userName,
         likes: state.profile.likes.slice(),
+        likeCategories: clone(state.profile.likeCategories || {}),
         facts: clone(state.facts),
         groundLive: state.commonGround.filter(function (g) {
           return !g.superseded; }).length,
@@ -2548,6 +2661,9 @@
       Object.keys(base).forEach(function (k) {
         if (s[k] !== undefined) base[k] = s[k];
       });
+      /* 旧保存に無い profile 項目（likeCategories 等）を補う */
+      base.profile = Object.assign(createState().profile, base.profile || {});
+      if (!base.profile.likeCategories) base.profile.likeCategories = {};
       /* 旧保存（lastTopic単一値）から話題スタックへ移行 */
       if (!base.topicStack.length && base.working.lastTopic)
         pushTopic(base, base.working.lastTopic, {}, null);
@@ -2566,8 +2682,10 @@
            topicProposalOf: topicProposalOf,
            pendingObligation: pendingObligation,
            echoSafe: echoSafe, safeEntityOf: safeEntityOf,
+           isSafeAssert: isSafeAssert,
            findFactKey: findFactKey, summaryMaterial: summaryMaterial,
            likeCategory: likeCategory,
+           likeContextCategory: likeContextCategory,
            likeQuestionCategory: likeQuestionCategory,
            topicStack: { push: pushTopic, pop: popTopic,
                          current: currentTopic,

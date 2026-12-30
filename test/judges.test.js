@@ -125,5 +125,16 @@ function ok(cond, msg) { assert.ok(cond, msg); n++; }
   ok(rep3.effects.some(e => e.type === 'obligation-suspended-repair'),
      'suspension recorded');
 
+  /* 安全主張境界: 雨の音は受け止め、未知の長いひらがな列は実体にしない */
+  const rRain = await rule.judge('雨の音が心に残ります', { controller: c3 });
+  ok(rRain.votes.find(v => v.judge === 'RepairJudge').label === 'ok',
+     'rain-sound declarative is safe assert');
+  ok(F.isSafeAssert(null, '雨の音が心に残ります',
+     require('../skeleton.js').analyze('雨の音が心に残ります'), []),
+     'isSafeAssert shared boundary (rain)');
+  ok(!F.isSafeAssert(null, 'あいうえおがかきくけこです',
+     require('../skeleton.js').analyze('あいうえおがかきくけこです'), []),
+     'isSafeAssert rejects hiragana nonsense entity');
+
   console.log('judges.test.js: ' + n + ' assertions passed');
 })().catch(e => { console.error(e); process.exit(1); });

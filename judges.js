@@ -135,11 +135,10 @@
       var s = skeletonsOf(text)[0] || {};
       /* 安全な平叙主張は未知述語でも修復にしない。実体があり
          疑問でなければ、受け止め側で処理できる。 */
-      var safeAssert = String(text || '').length >= 4 &&
-        !/[？?]$|ですか|ますか|何ですか|って何|とは何/.test(text) &&
-        /(ます|です|だ|心配|残ります|残る|好き|たい|ない|あります|います|れる|られる|い|よ|ね)$/
-          .test(String(text || '').replace(/[。！!]+$/, '')) &&
-        Foundation.safeEntityOf(null, text, [s], []);
+      var safeAssert = Foundation.isSafeAssert
+        ? Foundation.isSafeAssert(ctx && ctx.controller && ctx.controller.state
+            ? ctx.controller.state() : null, text, [s], [])
+        : false;
       if (safeAssert && (s.needsRepair || s.act === 'unknown' ||
           (s.confidence || 0) < 0.4))
         return { judge: this.name, label: 'ok', confidence: 0.7,
