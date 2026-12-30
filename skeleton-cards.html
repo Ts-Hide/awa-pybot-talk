@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>骨格カード — 自然文をカードに仕分ける</title>
+<meta name="description" content="日本語の文を意味骨格（述語フレーム＋役割）に変換し、発話行為ごとの色のカードに単語を仕分けて表示するページ。">
+<style>
+  :root{
+    --bg:#050807; --panel:#0a0f0c; --line:#1e3a2a; --green:#39ff7a; --cyan:#2ee6e6;
+    --yellow:#ffe94a; --magenta:#ff4ae0; --red:#ff5252; --dim:#7fae8f; --text:#d8ffe2;
+    --purple:#b78bff; --orange:#ffb04a; --grey:#9aa8a0;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
+    font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;}
+  body{background:
+    repeating-linear-gradient(0deg, rgba(57,255,122,.03) 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at 50% 0%, #0d1a12 0%, var(--bg) 70%);
+    min-height:100dvh; padding:12px 12px calc(16px + env(safe-area-inset-bottom));}
+  .wrap{max-width:640px;margin:0 auto}
+  h1{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:clamp(22px,6vw,34px);
+    margin:4px 0 2px;letter-spacing:.06em;color:var(--cyan);
+    text-shadow:2px 2px 0 #0a4a4a, 0 0 18px rgba(46,230,230,.45)}
+  h1 .sub{color:var(--yellow);font-size:.55em;text-shadow:2px 2px 0 #4a420a}
+  .tagline{color:var(--dim);font-size:13px;margin:0 0 12px;line-height:1.6}
+  .tagline a{color:var(--cyan)}
+  .panel{border:2px solid var(--line);background:var(--panel);padding:12px;margin-bottom:12px;
+    box-shadow:0 0 0 2px #000, inset 0 0 24px rgba(57,255,122,.05)}
+  .panel h2{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;letter-spacing:.25em;
+    color:var(--dim);margin:0 0 10px;font-weight:normal}
+  #inputRow{display:flex;gap:8px}
+  #textInput{flex:1;background:#020403;border:2px solid var(--line);color:var(--text);
+    font-size:16px;padding:12px;min-height:52px;min-width:0}
+  #goBtn{appearance:none;border:2px solid var(--yellow);background:#1a1703;color:var(--yellow);
+    font-size:15px;padding:0 18px;cursor:pointer;min-height:52px}
+  #micBtn{appearance:none;border:2px solid var(--cyan);background:#03272a;color:var(--cyan);
+    font-size:15px;padding:0 14px;cursor:pointer;min-height:52px;white-space:nowrap}
+  #micBtn.listening{background:var(--red);border-color:var(--red);color:#2a0303;
+    animation:blink 1s steps(2) infinite}
+  #micBtn:disabled{opacity:.4;cursor:default}
+  @keyframes blink{50%{filter:brightness(1.35)}}
+  .presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .preset{appearance:none;border:1px solid var(--line);background:#08110b;color:var(--dim);
+    font-size:12px;padding:8px 10px;cursor:pointer;min-height:36px;text-align:left}
+  .preset:active{color:var(--green);border-color:var(--green)}
+  /* legend */
+  .legend{display:flex;flex-wrap:wrap;gap:6px}
+  .legend .chip{font-size:11px;border:1px solid;padding:3px 8px;
+    font-family:ui-monospace,Menlo,Consolas,monospace}
+  /* cards */
+  #cards{display:flex;flex-direction:column;gap:14px}
+  .card{border:2px solid var(--act);background:var(--panel);
+    box-shadow:0 0 0 2px #000, inset 0 0 24px rgba(255,255,255,.03), 6px 6px 0 rgba(0,0,0,.55);
+    animation:cardIn .45s cubic-bezier(.2,1.4,.4,1) both}
+  @keyframes cardIn{from{opacity:0;transform:translateY(18px) rotate(-1.2deg) scale(.97)}
+    to{opacity:1;transform:none}}
+  .card-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+    background:var(--act-dim);border-bottom:2px solid var(--act);padding:8px 10px}
+  .act-badge{background:var(--act);color:#04120a;font-weight:bold;font-size:13px;
+    padding:3px 10px;letter-spacing:.08em}
+  .frame-name{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;color:var(--text)}
+  .frame-name .lemma{font-size:17px;font-weight:bold;color:#fff}
+  .card-no{margin-left:auto;font-family:ui-monospace,Menlo,Consolas,monospace;
+    font-size:11px;color:var(--dim)}
+  .surface{padding:8px 10px 0;font-size:13px;color:var(--dim);word-break:break-word}
+  .surface b{color:var(--text);font-weight:normal}
+  .slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px;padding:10px}
+  .slot{border:1px dashed var(--line);background:#060b08;padding:8px;min-height:64px;
+    animation:slotIn .4s ease both}
+  @keyframes slotIn{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
+  .slot-label{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:10px;
+    letter-spacing:.15em;color:var(--dim);margin-bottom:5px}
+  .word{display:inline-block;font-size:18px;font-weight:bold;color:#fff;
+    background:rgba(255,255,255,.06);border:1px solid var(--act);padding:2px 8px;
+    word-break:break-all;line-height:1.4;animation:wordSettle .45s cubic-bezier(.2,1.6,.4,1) both}
+  @keyframes wordSettle{0%{opacity:0;transform:translateY(-16px) scale(1.25) rotate(-2deg)}
+    60%{opacity:1;transform:translateY(2px) scale(.97)}100%{opacity:1;transform:none}}
+  .case-chip{display:inline-block;margin-left:5px;font-size:12px;color:#04120a;
+    background:var(--act);padding:1px 7px;font-weight:bold;vertical-align:2px}
+  .slot.zero{opacity:.55;border-style:dotted}
+  .slot.zero .word{color:var(--dim);border-color:var(--dim);font-weight:normal;
+    background:repeating-linear-gradient(45deg,transparent 0 6px,rgba(255,255,255,.05) 6px 12px)}
+  .zero-note{display:block;font-size:10px;color:var(--dim);margin-top:4px}
+  .options{display:flex;align-items:stretch;gap:8px;padding:10px}
+  .option{flex:1;border:1px dashed var(--act);background:#060b08;padding:10px;text-align:center;
+    font-size:16px;font-weight:bold;color:#fff;animation:slotIn .4s ease both;word-break:break-all}
+  .option .slot-label{text-align:left}
+  .or{align-self:center;color:var(--act);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+  .badges{display:flex;flex-wrap:wrap;gap:6px;padding:0 10px 10px}
+  .badge{font-size:11px;border:1px solid var(--line);color:var(--dim);padding:2px 8px;
+    font-family:ui-monospace,Menlo,Consolas,monospace}
+  .badge.on{color:var(--yellow);border-color:#5a521e}
+  .badge.neg{color:var(--red);border-color:#5a1e1e}
+  .conf{display:grid;grid-template-columns:74px 1fr 44px;gap:8px;align-items:center;
+    padding:0 10px 10px;font-size:11px;color:var(--dim);
+    font-family:ui-monospace,Menlo,Consolas,monospace}
+  .conf .bar{height:12px;border:1px solid var(--line);background:#020403}
+  .conf .fill{height:100%;background:repeating-linear-gradient(90deg,var(--act) 0 8px,rgba(0,0,0,.55) 8px 10px);
+    transition:width .5s ease}
+  .repair{margin:0 10px 10px;border:1px solid #5a521e;background:#171203;color:var(--yellow);
+    font-size:13px;line-height:1.6;padding:8px 10px}
+  .alts{margin:0 10px 10px;font-size:12px;color:var(--dim);line-height:1.7}
+  .alts b{color:var(--text);font-weight:normal}
+  #roundtrip{font-size:15px;line-height:1.7;word-break:break-word}
+  #roundtrip .arrow{color:var(--cyan);font-family:ui-monospace,Menlo,Consolas,monospace}
+  #roundtrip .gen{color:#fff;font-weight:bold}
+  #empty{color:var(--dim);font-size:13px;line-height:1.7}
+  .hidden{display:none !important}
+  footer{font-size:12px;color:var(--dim);line-height:1.8;padding:4px 2px 24px}
+  footer a{color:var(--cyan)}
+  @media (prefers-reduced-motion: reduce){
+    .card,.slot,.option{animation:none}
+    .conf .fill{transition:none}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>SKELETON <span class="sub">CARDS</span></h1>
+  <p class="tagline">自然文を意味骨格に変換して、カードに仕分けるページ。<br>
+  カードの色は発話行為（act）、枠は述語フレーム、単語は役割スロットへ整列します。
+  <a href="./index.html">← ピコ育成へ戻る</a></p>
+
+  <section class="panel" aria-label="input">
+    <h2>INPUT ぶん</h2>
+    <div id="inputRow">
+      <input id="textInput" type="text" placeholder="文を入れてみて（例：今日は仕事で疲れた）"
+        autocomplete="off" enterkeyhint="go">
+      <button id="goBtn" type="button">カード化</button>
+      <button id="micBtn" type="button">● 話す</button>
+    </div>
+    <div id="liveStatus" style="font-size:12px;color:var(--dim);margin-top:8px;min-height:1.4em">
+      入力するとリアルタイムにカードになります。</div>
+    <div class="presets" id="presets"></div>
+  </section>
+
+  <section class="panel" aria-label="legend">
+    <h2>ACT カードの種類</h2>
+    <div class="legend" id="legend"></div>
+  </section>
+
+  <div id="cards" aria-live="polite"></div>
+  <p id="empty" class="panel">文を入れるか、例文を押すとカードになります。骨格1つにつきカード1枚です。</p>
+
+  <section class="panel hidden" id="rtPanel" aria-label="round trip">
+    <h2>ROUND-TRIP 骨格→文</h2>
+    <div id="roundtrip"></div>
+  </section>
+
+  <footer>
+    骨格層: <a href="./SKELETON.md">SKELETON.md</a>（AMR＋日本語述語項構造を縮小した設計）／
+    状態機械: <a href="./STATE_MACHINE.md">STATE_MACHINE.md</a><br>
+    形態素解析なしの表層判定のため、未知の述語は「要修復」カードになります。省略された主語・目的語は破線のゴーストスロットで表示します。
+  </footer>
+</div>
+
+<script src="./parser.js"></script>
+<script src="./skeleton.js"></script>
+<script>
+'use strict';
+var ACTS = {
+  assert:   { label:'主張',   en:'assert',   color:'#39ff7a', dim:'rgba(57,255,122,.12)' },
+  question: { label:'質問',   en:'question', color:'#2ee6e6', dim:'rgba(46,230,230,.12)' },
+  request:  { label:'依頼',   en:'request',  color:'#ffe94a', dim:'rgba(255,233,74,.10)' },
+  praise:   { label:'ほめ',   en:'praise',   color:'#ff4ae0', dim:'rgba(255,74,224,.12)' },
+  scold:    { label:'叱り',   en:'scold',    color:'#ff5252', dim:'rgba(255,82,82,.12)' },
+  teach:    { label:'教示',   en:'teach',    color:'#b78bff', dim:'rgba(183,139,255,.14)' },
+  greeting: { label:'挨拶',   en:'greeting', color:'#ffb04a', dim:'rgba(255,176,74,.12)' },
+  unknown:  { label:'未知',   en:'unknown',  color:'#9aa8a0', dim:'rgba(154,168,160,.12)' }
+};
+var ROLE_LABEL = { ARG0:'ARG0 主体', ARG1:'ARG1 対象', ARG2:'ARG2 相手・着点' };
+var MOD_LABEL = {
+  time:'時間', place:'場所', instrument:'道具', cause:'原因',
+  manner:'様態', comitative:'相手', source:'起点', goal:'着点'
+};
+var EXAMPLES = [
+  'あなたは、ハンバーグしってる？',
+  '自分で作る。お店でも食べられる。',
+  '私はヒデキです。よろしく！',
+  'ゾルトラークは人を殺す魔法だよ',
+  '今日は仕事で疲れた',
+  'ラーメンが好き',
+  'えらいね、すごい！',
+  '自分で作るの？それともお店？',
+  '静かにして',
+  'だめだよ、それは違う',
+  '京都に行きたい'
+];
+
+function esc(s){
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+    return { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c];
+  });
+}
+function displayAct(skel){
+  if (skel.predicate && skel.predicate.frame === 'copula' && skel.subtype === 'definition')
+    return 'teach';
+  if (skel.needsRepair || (skel.predicate && skel.predicate.frame === 'unknown'))
+    return 'unknown';
+  return ACTS[skel.act] ? skel.act : 'unknown';
+}
+function slotHtml(label, v, delay){
+  var zero = !v || v.zero || v.text == null;
+  var word = zero ? (v && v.text ? v.text : '∅') : v.text;
+  var html = '<div class="slot' + (zero ? ' zero' : '') + '" style="animation-delay:' + delay + 'ms">'
+    + '<div class="slot-label">' + esc(label) + '</div>'
+    + '<span class="word">' + esc(word) + '</span>';
+  if (!zero && v.case) html += '<span class="case-chip">' + esc(v.case) + '</span>';
+  if (zero) html += '<span class="zero-note">省略（ゼロ指示）</span>';
+  if (v && v.wh) html += '<span class="zero-note">疑問詞フォーカス</span>';
+  return html + '</div>';
+}
+function badgesHtml(skel){
+  var b = [];
+  function add(text, cls){ b.push('<span class="badge' + (cls ? ' ' + cls : '') + '">' + esc(text) + '</span>'); }
+  if (skel.qtype) add('qtype: ' + skel.qtype, 'on');
+  if (skel.subtype) add('subtype: ' + skel.subtype);
+  add('polarity: ' + (skel.polarity || 'affirmative'), skel.polarity === 'negative' ? 'neg' : '');
+  add('tense: ' + (skel.tense || 'present'), skel.tense === 'past' ? 'on' : '');
+  if (skel.aspect) add('aspect: ' + skel.aspect, 'on');
+  if (skel.modality) add('modality: ' + skel.modality, 'on');
+  if (skel.finalParticle) add('文末: ' + skel.finalParticle);
+  if (skel.polite) add('丁寧');
+  return b.length ? '<div class="badges">' + b.join('') + '</div>' : '';
+}
+function cardHtml(skel, i){
+  var actKey = displayAct(skel);
+  var act = ACTS[actKey];
+  var pred = skel.predicate || {};
+  var html = '<article class="card" style="--act:' + act.color + ';--act-dim:' + act.dim
+    + ';animation-delay:' + (i * 140) + 'ms">';
+  html += '<div class="card-head">'
+    + '<span class="act-badge">' + esc(act.label) + ' ' + esc(act.en) + '</span>'
+    + '<span class="frame-name"><span class="lemma">' + esc(pred.lemma || '?') + '</span>'
+    + ' [' + esc(pred.frame || 'unknown') + ']</span>'
+    + '<span class="card-no">CARD ' + (i + 1) + '</span></div>';
+  if (skel.surface)
+    html += '<div class="surface">原文: <b>' + esc(skel.surface) + '</b></div>';
+
+  if (skel.qtype === 'choice' && skel.options && skel.options.length >= 2) {
+    html += '<div class="options">'
+      + '<div class="option" style="animation-delay:80ms"><div class="slot-label">選択肢 A</div>'
+      + esc(skel.options[0]) + '</div>'
+      + '<div class="or">それとも</div>'
+      + '<div class="option" style="animation-delay:200ms"><div class="slot-label">選択肢 B</div>'
+      + esc(skel.options[1]) + '</div></div>';
+  } else {
+    var slots = [], delay = 60;
+    ['ARG0','ARG1','ARG2'].forEach(function(r){
+      if (skel.roles && skel.roles[r]) { slots.push(slotHtml(ROLE_LABEL[r], skel.roles[r], delay)); delay += 110; }
+    });
+    Object.keys(skel.modifiers || {}).forEach(function(m){
+      slots.push(slotHtml((MOD_LABEL[m] || m) + ' ' + m, skel.modifiers[m], delay)); delay += 110;
+    });
+    if (slots.length) html += '<div class="slots">' + slots.join('') + '</div>';
+    else html += '<div class="slots"><div class="slot zero"><div class="slot-label">スロット</div>'
+      + '<span class="word">∅</span><span class="zero-note">仕分け先がまだ分からない</span></div></div>';
+  }
+
+  html += badgesHtml(skel);
+  var conf = Math.max(0, Math.min(1, skel.confidence || 0));
+  html += '<div class="conf"><span>確信度</span><div class="bar">'
+    + '<div class="fill" style="width:' + Math.round(conf * 100) + '%"></div></div>'
+    + '<span>' + conf.toFixed(2) + '</span></div>';
+
+  if (skel.needsRepair) {
+    var q = '';
+    try { q = window.PicoSkeleton.repairQuestion(skel) || ''; } catch (e) { /* optional */ }
+    html += '<div class="repair">要修復: この述語はまだ知らないので、推測せず聞き返します。'
+      + (q ? '<br>ピコ: 「' + esc(q) + '」' : '') + '</div>';
+  }
+  if (skel.alternatives && skel.alternatives.length) {
+    html += '<div class="alts">次点候補: ' + skel.alternatives.map(function(a){
+      var p = a.predicate || {};
+      return '<b>' + esc(p.lemma || '?') + ' [' + esc(p.frame || '?') + ']</b>'
+        + ' (確信度 ' + (a.confidence != null ? Number(a.confidence).toFixed(2) : '?') + ')';
+    }).join(' / ') + '</div>';
+  }
+  return html + '</article>';
+}
+
+function render(text){
+  var cardsEl = document.getElementById('cards');
+  var emptyEl = document.getElementById('empty');
+  var rtPanel = document.getElementById('rtPanel');
+  var rtEl = document.getElementById('roundtrip');
+  text = String(text || '').trim();
+  if (!text) {
+    cardsEl.innerHTML = ''; emptyEl.style.display = ''; rtPanel.classList.add('hidden');
+    return;
+  }
+  var skels = window.PicoSkeleton.analyze(text);
+  cardsEl.innerHTML = skels.map(cardHtml).join('');
+  emptyEl.style.display = 'none';
+  var gen = skels.map(function(s){
+    try { return window.PicoSkeleton.generate(s); } catch (e) { return s.surface || ''; }
+  }).join(' ');
+  rtEl.innerHTML = '<span class="arrow">骨格 →</span> <span class="gen">' + esc(gen) + '</span>'
+    + '<br><span style="color:var(--dim);font-size:12px">同じパターン表で生成し直した文です。'
+    + '原文と意味が保たれているか見比べてください。</span>';
+  rtPanel.classList.remove('hidden');
+}
+
+/* legend + presets */
+document.getElementById('legend').innerHTML = Object.keys(ACTS).map(function(k){
+  var a = ACTS[k];
+  return '<span class="chip" style="color:' + a.color + ';border-color:' + a.color + '">'
+    + esc(a.label) + ' ' + esc(a.en) + '</span>';
+}).join('');
+var presetsEl = document.getElementById('presets');
+EXAMPLES.forEach(function(ex){
+  var b = document.createElement('button');
+  b.type = 'button'; b.className = 'preset'; b.textContent = ex;
+  b.addEventListener('click', function(){
+    document.getElementById('textInput').value = ex;
+    render(ex);
+  });
+  presetsEl.appendChild(b);
+});
+var inputEl = document.getElementById('textInput');
+var statusEl = document.getElementById('liveStatus');
+var debounceTimer = null;
+function renderLive(text, delay){
+  clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(function(){ render(text); }, delay == null ? 120 : delay);
+}
+document.getElementById('goBtn').addEventListener('click', function(){
+  renderLive(inputEl.value, 0);
+});
+inputEl.addEventListener('keydown', function(e){
+  if (e.key === 'Enter') renderLive(e.target.value, 0);
+});
+inputEl.addEventListener('input', function(e){
+  renderLive(e.target.value, 120);
+});
+
+/* live speech recognition: interim results re-render cards as you speak */
+var micBtn = document.getElementById('micBtn');
+var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (!SR) {
+  micBtn.disabled = true;
+  micBtn.title = 'このブラウザは音声認識に未対応です';
+  statusEl.textContent = '入力するとリアルタイムにカードになります（音声認識はこのブラウザ未対応）。';
+} else {
+  var recog = null, listening = false;
+  micBtn.addEventListener('click', function(){
+    if (listening && recog) { recog.stop(); return; }
+    recog = new SR();
+    recog.lang = 'ja-JP';
+    recog.interimResults = true;
+    recog.continuous = false;
+    recog.onstart = function(){
+      listening = true;
+      micBtn.classList.add('listening'); micBtn.textContent = '■ 停止';
+      statusEl.textContent = '聞き取り中… 話すそばからカードになります。';
+    };
+    recog.onresult = function(ev){
+      var text = '';
+      for (var i = 0; i < ev.results.length; i++) text += ev.results[i][0].transcript;
+      inputEl.value = text;
+      renderLive(text, 30);
+      var last = ev.results[ev.results.length - 1];
+      statusEl.textContent = last && last.isFinal
+        ? '確定: ' + text
+        : '聞き取り中… ' + text;
+    };
+    recog.onerror = function(ev){
+      statusEl.textContent = '音声認識エラー: ' + ev.error + '（マイク許可を確認してください）';
+    };
+    recog.onend = function(){
+      listening = false;
+      micBtn.classList.remove('listening'); micBtn.textContent = '● 話す';
+    };
+    try { recog.start(); } catch (e) {
+      statusEl.textContent = '音声認識を開始できませんでした: ' + e.message;
+    }
+  });
+}
+
+/* initial demo so the page is not empty */
+document.getElementById('textInput').value = EXAMPLES[1];
+render(EXAMPLES[1]);
+</script>
+</body>
+</html>
