@@ -743,17 +743,67 @@
        「私が昨日買った本を読みました」。修飾節の主語を本節の
        ARG0 にせず、修飾節ごと ARG1 として保持して生成で戻す。
        節内の時間語も本節の time にしない。 */
-    var relM = prefix.match(/^(.{1,8}?が(?:昨日|今日|先週|先月)?[^はがをにでへとも]{1,8}?た)([^はがをにでへとも]{1,10})を$/);
-    if (relM && skel.roles.ARG1 && skel.roles.ARG1.text &&
-        (skel.roles.ARG1.text === relM[2] ||
-         skel.roles.ARG1.text.slice(-relM[2].length) === relM[2])) {
-      skel.roles.ARG1 = ref(relM[1] + relM[2], 'を');
-      skel.roles.ARG1.relative = relM[1];
-      if (skel.roles.ARG0 && relM[1].indexOf(skel.roles.ARG0.text + 'が') === 0)
+    /* 入れ子・本節主語後置・主題後の連体修飾:
+       「母が作った料理を妹が食べました」(本節ARG0=妹)
+       「彼は友達が作ったケーキを食べた」(ARG1=友達が作ったケーキ)
+       「母が作った料理が美味しい」(連体修飾つき主語) */
+    var relObj = prefix.match(
+      /^(?:([^はがをにでへとも]{1,8})は)?(.{1,8}?が(?:昨日|今日|先週|先月)?[^はがをにでへとも]{1,8}?(?:た|だ))([^はがをにでへとも]{1,10})を(?:([^はがをにでへとも]{1,8})(が|は))?$/);
+    if (relObj) {
+      skel.roles.ARG1 = ref(relObj[2] + relObj[3], 'を');
+      skel.roles.ARG1.relative = relObj[2];
+      if (relObj[4]) skel.roles.ARG0 = ref(relObj[4], relObj[5]);
+      else if (relObj[1]) skel.roles.ARG0 = ref(relObj[1], 'は');
+      else if (skel.roles.ARG0 &&
+               relObj[2].indexOf(skel.roles.ARG0.text + 'が') === 0)
         delete skel.roles.ARG0;
       if (skel.modifiers.time &&
-          relM[1].indexOf(skel.modifiers.time.text) >= 0)
+          relObj[2].indexOf(skel.modifiers.time.text) >= 0)
         delete skel.modifiers.time;
+    } else {
+      var relM = prefix.match(/^(.{1,8}?が(?:昨日|今日|先週|先月)?[^はがをにでへとも]{1,8}?た)([^はがをにでへとも]{1,10})を$/);
+      if (relM && skel.roles.ARG1 && skel.roles.ARG1.text &&
+          (skel.roles.ARG1.text === relM[2] ||
+           skel.roles.ARG1.text.slice(-relM[2].length) === relM[2])) {
+        skel.roles.ARG1 = ref(relM[1] + relM[2], 'を');
+        skel.roles.ARG1.relative = relM[1];
+        if (skel.roles.ARG0 && relM[1].indexOf(skel.roles.ARG0.text + 'が') === 0)
+          delete skel.roles.ARG0;
+        if (skel.modifiers.time &&
+            relM[1].indexOf(skel.modifiers.time.text) >= 0)
+          delete skel.modifiers.time;
+      }
+      /* 連体修飾つき主語: 修飾節主語を本節ARG0にしない */
+      var relSubj = prefix.match(
+        /^(.{1,8}?が[^はがをにでへとも]{1,8}?(?:た|だ))([^はがをにでへとも]{1,10})(が|は)$/);
+      if (relSubj && entry.roles.ARG0) {
+        var relHead = relSubj[1] + relSubj[2];
+        if (!skel.roles.ARG0 || skel.roles.ARG0.text !== relHead) {
+          skel.roles.ARG0 = ref(relHead, relSubj[3]);
+          skel.roles.ARG0.relative = relSubj[1];
+          if (skel.roles.ARG1 && skel.roles.ARG1.text &&
+              relHead.slice(-skel.roles.ARG1.text.length) ===
+                skel.roles.ARG1.text)
+            delete skel.roles.ARG1;
+        }
+      }
+    }
+    /* 並列主語: 「彼と彼女が公園で遊んだ」「母と妹が料理を作った」
+       人・動物同士の XとYが/は は共格+単独主語ではなく並列ARG0。
+       「友達と映画を見た」(Yが目的語) は共格のまま。 */
+    var parSubj = prefix.match(
+      /^([^はがをにでへとも]{1,6})と([^はがをにでへとも]{1,6})(が|は)/);
+    if (parSubj && skel.modifiers.comitative &&
+        skel.modifiers.comitative.text === parSubj[1]) {
+      var personLike = function (t) {
+        return ['person', 'family', 'animal'].indexOf(NOUN_CLASS[t]) >= 0 ||
+          /^(私|僕|ぼく|あなた|彼|彼女|先生|友達|母|父|兄|姉|弟|妹|子供|みんな|犬|猫)$/.test(t);
+      };
+      if (personLike(parSubj[1]) && personLike(parSubj[2])) {
+        skel.roles.ARG0 = ref(parSubj[1] + 'と' + parSubj[2], parSubj[3]);
+        skel.roles.ARG0.coordinated = [parSubj[1], parSubj[2]];
+        delete skel.modifiers.comitative;
+      }
     }
     /* 並列の安全な部分集合: 「本とノートを買いました」は共格
        ではなく並列目的語。人・動物の「友達と映画を」は共格のまま。 */

@@ -87,6 +87,38 @@ const UNSEEN = [
   ['彼は毎朝牛乳を飲む','assert','drink','彼','牛乳',null,{time:'毎朝'}],
 ];
 
+/* Unseen expansion 2: nested relative / parallel subject / fresh
+   sentences, labelled by intended reading. First probe found
+   relative-clause subject theft, parallel-subject split, missing
+   拾う/編む, and 花 misclassed as animal; fixed, so 100% here is
+   not generalisation either. Next loop needs another fresh set. */
+const UNSEEN2 = [
+  ['父が買った車を兄が運転した','assert','drive','兄','父が買った車',null,{}],
+  ['姉が編んだセーターを母が着た','assert','wear','母','姉が編んだセーター',null,{}],
+  ['彼と弟が海で泳いだ','assert','swim','彼と弟',null,null,{place:'海'}],
+  ['先生と学生が教室で話した','assert','talk','先生と学生',null,null,{place:'教室'}],
+  ['彼女は駅で新しい本を買った','assert','buy','彼女','新しい本',null,{place:'駅'}],
+  ['彼は毎晩日記を書いている','assert','write','彼','日記',null,{time:'毎晩'}],
+  ['私は友達に写真を見せた','assert','show','私','写真','友達',{}],
+  ['母は弟に宿題を教えた','assert','teach','母','宿題','弟',{}],
+  ['彼は自転車で学校へ行った','assert','go','彼',null,'学校',{instrument:'自転車'}],
+  ['彼女は公園で鳥の写真を撮った','assert','photograph','彼女','鳥の写真',null,{place:'公園'}],
+  ['私は来週京都へ旅行する','assert','travel','私',null,'京都',{time:'来週'}],
+  ['彼は昨日会社で会議をした','assert','do','彼','会議',null,{time:'昨日',place:'会社'}],
+  ['彼女は弟と一緒に公園で遊んだ','assert','play','彼女',null,null,{place:'公園',comitative:'弟'}],
+  ['彼は図書館で英語を勉強した','assert','study','彼','英語',null,{place:'図書館'}],
+  ['母は市場で花と果物を買った','assert','buy','母','花と果物',null,{place:'市場'}],
+  ['彼女は先生に質問した','assert','ask','彼女',null,'先生',{}],
+  ['私は病院で薬をもらった','assert','receive','私','薬',null,{place:'病院'}],
+  ['彼は友達から本を借りた','assert','borrow','彼','本',null,{source:'友達'}],
+  ['彼女は海で貝を拾った','assert','pick','彼女','貝',null,{place:'海'}],
+  ['私は毎朝駅まで歩く','assert','walk','私',null,null,{time:'毎朝',goal:'駅'}],
+  ['彼は部屋で音楽を聞いている','assert','hear','彼','音楽',null,{place:'部屋'}],
+  ['彼女は母に手紙を送った','assert','send','彼女','手紙','母',{}],
+  ['私は店で靴と帽子を買った','assert','buy','私','靴と帽子',null,{place:'店'}],
+  ['母が作った料理が美味しい','assert','taste','母が作った料理',null,null,{}],
+];
+
 let pass = 0, fail = 0;
 const stats = {};
 function check(field, got, want, text) {
@@ -95,7 +127,7 @@ function check(field, got, want, text) {
   if (got === want) { stats[field].ok++; pass++; }
   else { fail++; console.log(`MISS ${field} 「${text}」 got=${got} want=${want}`); }
 }
-const SETS = [['seen', SAMPLE], ['unseen', UNSEEN]];
+const SETS = [['seen', SAMPLE], ['unseen', UNSEEN], ['unseen2', UNSEEN2]];
 const setStats = {};
 for (const [setName, set] of SETS)
 for (const [text, act, frame, a0, a1, a2, mods] of set) {
@@ -114,7 +146,7 @@ for (const [text, act, frame, a0, a1, a2, mods] of set) {
   setStats[setName].ok += pass - beforePass;
   setStats[setName].total += (pass - beforePass) + (fail - beforeFail);
 }
-console.log('slot sample:', SAMPLE.length, 'seen +', UNSEEN.length, 'unseen sentences');
+console.log('slot sample:', SAMPLE.length, 'seen +', UNSEEN.length, 'unseen +', UNSEEN2.length, 'unseen2 sentences');
 for (const [name, v] of Object.entries(setStats))
   console.log(`  ${name}: ${v.ok}/${v.total} (${(100 * v.ok / v.total).toFixed(1)}%)`);
 for (const [k, v] of Object.entries(stats))

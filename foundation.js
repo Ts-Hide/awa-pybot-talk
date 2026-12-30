@@ -2152,8 +2152,13 @@
           if (/私の名前|わたしの名前/.test(text))
             return { kind: 'recall-name' };
           if (/好き/.test(text) &&
-              !/(私|わたし|僕|ぼく)(の|が|も)好き|私も好き/.test(text))
-            return { kind: 'like-answer' };
+              !/(私|わたし|僕|ぼく)(の|が|も)好き|私も好き/.test(text)) {
+            var likeEnt = entities.filter(function (e) {
+              return state.profile.likes.indexOf(e) >= 0;
+            })[0];
+            return { kind: 'like-answer', entity: likeEnt || null,
+                     partnerLikes: !!likeEnt };
+          }
           /* 価格・時刻の wh はコピュラ generic に落とさない
              （いくらですか→いくらかどうかは…、の誤答防止）。
              材料があれば上の想起経路が先に答える想定で、ここは
@@ -2178,6 +2183,28 @@
               ? mainSkel.roles.ARG1.text : null;
             var cTime = mainSkel.modifiers && mainSkel.modifiers.time
               ? mainSkel.modifiers.time.text : null;
+            if (cA1) cA1 = cA1.replace(/^も/, '');
+            /* 状況推定: 相手が前に言った属性・予定と完全一致する
+               yesno は共通基盤から「うん」と答える。時間や補部が
+               ずれれば答えない（今日は休み→明日も休み、は不明）。 */
+            var copHit = state.commonGround.concat(state.ungrounded)
+              .filter(function (g) {
+                if (g.superseded || !g.skeleton ||
+                    g.skeleton.act === 'question' ||
+                    g.skeleton.predicate.frame !== 'copula') return false;
+                var gA0 = g.skeleton.roles.ARG0 && !g.skeleton.roles.ARG0.zero
+                  ? g.skeleton.roles.ARG0.text : null;
+                var gA1 = g.skeleton.roles.ARG1 && !g.skeleton.roles.ARG1.zero
+                  ? g.skeleton.roles.ARG1.text.replace(/^も/, '') : null;
+                var gTime = g.skeleton.modifiers && g.skeleton.modifiers.time
+                  ? g.skeleton.modifiers.time.text : null;
+                if (!cA1 || gA1 !== cA1) return false;
+                if (cTime || gTime) return cTime === gTime;
+                return cA0 && gA0 === cA0;
+              }).slice(-1)[0];
+            if (copHit)
+              return { kind: 'recall-answer', ground: copHit,
+                       entity: cA1, yesno: true };
             if (mainSkel.predicate.frame === 'truth')
               return { kind: 'copula-answer', subtype: 'truth',
                        topic: currentTopic(state) };
@@ -2201,6 +2228,20 @@
               return { kind: 'copula-answer', subtype: 'generic',
                        subject: cTime, complement: cA1 };
           }
+          /* 状況yesno: 天気予報・場所や物の性質は、材料が無ければ
+             何が分からないか名指しして相手に聞く。 */
+          if (mainSkel.qtype === 'yesno' &&
+              /(雨|雪|晴れ|曇り|天気)/.test(text) &&
+              /(降り|降る|天気|晴れ|曇り)/.test(text))
+            return { kind: 'unknown-answer', wh: 'situational',
+                     entity: (mainSkel.modifiers.time
+                       ? mainSkel.modifiers.time.text + 'の天気' : '天気') };
+          if (mainSkel.qtype === 'yesno' &&
+              /(寒い|暑い|近い|遠い|高い|安い|美味しい|おいしい|甘い|辛い|大きい|小さい|新しい|古い|忙しい|静か|にぎやか)/.test(text))
+            return { kind: 'unknown-answer', wh: 'situational',
+                     entity: (mainSkel.roles.ARG0 && !mainSkel.roles.ARG0.zero
+                       ? mainSkel.roles.ARG0.text : null),
+                     property: (text.match(/(寒い|暑い|近い|遠い|高い|安い|美味しい|おいしい|甘い|辛い|大きい|小さい|新しい|古い|忙しい|静か|にぎやか)/) || [])[1] };
           /* learned policy: answer from accumulated state material
              (facts / common ground / mentioned entities) before
              falling back. Activation is data (policy.answerFromGround). */
@@ -2236,6 +2277,13 @@
                 return { kind: 'recall-answer', entity: qFactKey,
                          fact: state.facts[qFactKey] };
               var qg = findGround(state, { entity: qe });
+              /* 存在質問は場所の一致だけで答えない:
+                 「近くに病院はありますか」に駅の命題を返さない。
+                 存在物そのものが一致する命題だけ材料にする。 */
+              if (qg && mainSkel.predicate.frame === 'exist' &&
+                  !(qg.skeleton && qg.skeleton.roles.ARG1 &&
+                    qg.skeleton.roles.ARG1.text === qe))
+                qg = null;
               if (qg) {
                 var slot = null, sk0 = qg.skeleton;
                 if (sk0) {
@@ -2258,7 +2306,10 @@
               if (state.profile.likes.indexOf(qe) >= 0)
                 return { kind: 'recall-answer', entity: qe,
                          fact: '好きなもの' };
-              if (state.working.entities.indexOf(qe) >= 0)
+              if (state.working.entities.indexOf(qe) >= 0 &&
+                  !(mainSkel.predicate.frame === 'exist' &&
+                    (!mainSkel.roles.ARG1 ||
+                     mainSkel.roles.ARG1.text !== qe)))
                 return { kind: 'recall-answer', entity: qe };
             }
             /* 自分（ピコ）についての質問はプリセット自己知識で答える */
@@ -2680,7 +2731,11 @@
           case 'name-answer':
             return 'ぼくはピコだよ。';
           case 'like-answer':
-            return 'ぼくは言葉を覚えるのが好きだよ。';
+            return plan.partnerLikes && plan.entity
+              ? plan.entity + 'は、' + (state.profile.userName
+                  ? state.profile.userName + 'さんが' : 'そっちが') +
+                '好きなんだよね。ぼくは言葉を覚えるのが好きだよ。'
+              : 'ぼくは言葉を覚えるのが好きだよ。';
           case 'probability-answer':
             return pickVariant(state, [
               'どうだろうね。' + (/雨|晴れ|天気/.test(text)
@@ -2759,6 +2814,12 @@
                 '教えてくれる？';
             if (plan.wh === 'time')
               return '時刻は分からないなあ。決まったら教えてくれる？';
+            if (plan.wh === 'situational')
+              return plan.entity
+                ? plan.entity + (plan.property
+                    ? 'が' + plan.property + 'かどうか' : '') +
+                  'は、ぼくには分からないなあ。そっちはどう？'
+                : 'うーん、ぼくには分からないなあ。そっちはどう？';
             if (plan.wh === 'exist')
               return 'ごめん、そこにあるかどうかは分からないなあ。確認してみてくれる？';
             if (plan.wh === 'wh')

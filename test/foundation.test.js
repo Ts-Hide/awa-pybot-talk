@@ -695,4 +695,35 @@ r = c43.userTurn('昨日どこへ行ったか覚えていますか');
 ok(r.text.indexOf('天文台') >= 0, 'episodic place survives ground cap: ' + r.text);
 
 
+/* --- situational yesno / nested relative echo --- */
+var c44 = F.createController(); c44.greeting();
+c44.userTurn('タロウです'); c44.userTurn('私は学生です');
+eq(c44.userTurn('私は学生ですか？').plan.kind, 'recall-answer',
+   'partner attribute yesno from ground');
+eq(c44.userTurn('私は先生ですか？').plan.kind, 'copula-answer',
+   'partner attribute mismatch not recalled');
+c44.userTurn('今日は休みです');
+eq(c44.userTurn('今日は休みですか？').plan.kind, 'recall-answer',
+   'schedule yesno same time from ground');
+r = c44.userTurn('明日も休みですか？');
+eq(r.plan.kind, 'copula-answer', 'schedule yesno different time unknown');
+ok(r.text.indexOf('明日の休み') >= 0 && r.text.indexOf('も休み') < 0,
+   'schedule wording no mo contamination: ' + r.text);
+c44.userTurn('近くに駅があります');
+eq(c44.userTurn('近くに駅はありますか？').plan.kind, 'recall-answer',
+   'exist yesno same entity recalled');
+eq(c44.userTurn('近くに病院はありますか？').plan.kind, 'unknown-answer',
+   'exist yesno place-only match not recalled');
+r = c44.userTurn('明日は雨が降りますか？');
+ok(r.plan.wh === 'situational' && r.text.indexOf('明日の天気') >= 0,
+   'weather forecast situational named: ' + r.text);
+r = c44.userTurn('山は寒いですか？');
+ok(r.plan.wh === 'situational' && r.text.indexOf('山が寒いかどうか') >= 0,
+   'property situational named: ' + r.text);
+c44.userTurn('コーヒーが好きです');
+r = c44.userTurn('コーヒーは好きですか？');
+ok(r.text.indexOf('そっちが好き') >= 0 || r.text.indexOf('タロウさんが好き') >= 0,
+   'like yesno acknowledges partner like: ' + r.text);
+
+
 console.log('foundation.test.js: ' + n + ' assertions passed');
