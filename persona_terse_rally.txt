@@ -24,8 +24,8 @@
 タクヤ: 今日は現場でした。疲れました
 ［投票］RuleActJudge=assert(0.70) / PredicateJudge=copula(0.70) / SlotJudge=filled(0.80) / AnswerJudge=match(0.70) / RuleTopicJudge=現場(0.70) / RepairJudge=ok(0.80)
 ［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
-ピコ: 今日は現場だったんだね。
-［lint］polite-nda-complex: 「今日は現場でしたんだね。」→「今日は現場だったんだね。」
+ピコ: 今日は現場だったんだね。それはお疲れさま。
+［lint］polite-nda-complex: 「今日は現場でしたんだね。それはお疲れさま。」→「今日は現場だったんだね。それはお疲れさま。」
 ［plan］echo-assert ［effects］[{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"obligation-first-interpretation","expects":"free","value":"現場","confidence":0.7,"how":"free-proposition"},{"type":"obligation-discharged","id":3,"expects":"free","how":"match"},{"type":"topic-shift","entities":["現場","今日"]},{"type":"lint","fixes":["polite-nda-complex"]}]
 ［状態］名前=タクヤ 話題=仕事 スタック=[仕事] 義務=[] facts={} likes=[] commitments=0 ground=3 stats={"mood":60,"affection":30,"energy":79,"curiosity":63}
 
@@ -33,17 +33,17 @@
 タクヤ: 腰が痛いです
 ［投票］RuleActJudge=assert(0.85) / PredicateJudge=state(0.85) / SlotJudge=filled(0.80) / AnswerJudge=no-obligation(0.50) / RuleTopicJudge=腰(body)(0.70) / RepairJudge=ok(0.80)
 ［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
-ピコ: 腰が痛いんだね。もっと聞かせて？
-［lint］polite-desu-nda: 「腰が痛いですんだね。もっと聞かせて？」→「腰が痛いなんだね。もっと聞かせて？」 / adjective-nda: 「腰が痛いなんだね。もっと聞かせて？」→「腰が痛いんだね。もっと聞かせて？」
+ピコ: 腰が痛いんだね。体のことだと心配だね。少し休めそう？
+［lint］polite-desu-nda: 「腰が痛いですんだね。体のことだと心配だね。少し休めそう？」→「腰が痛いなんだね。体のことだと心配だね。少し休めそう？」 / adjective-nda: 「腰が痛いなんだね。体のことだと心配だね。少し休めそう？」→「腰が痛いんだね。体のことだと心配だね。少し休めそう？」
 ［plan］echo-assert ［effects］[{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"topic-shift","entities":["腰"]},{"type":"lint","fixes":["polite-desu-nda","adjective-nda"]},{"type":"obligation-added","expects":"free"}]
-［状態］名前=タクヤ 話題=仕事 スタック=[仕事] 義務=[{"expects":"free","question":"もっと聞かせて？","options":null,"attempts":0}] facts={} likes=[] commitments=0 ground=4 stats={"mood":60,"affection":30,"energy":79,"curiosity":64}
+［状態］名前=タクヤ 話題=仕事 スタック=[仕事] 義務=[{"expects":"free","question":"少し休めそう？","options":null,"attempts":0}] facts={} likes=[] commitments=0 ground=4 stats={"mood":60,"affection":30,"energy":79,"curiosity":64}
 
 --- ターン 5/25 ---
 タクヤ: 休みは釣りです
 ［投票］RuleActJudge=assert(0.70) / PredicateJudge=copula(0.85) / SlotJudge=filled(0.80) / AnswerJudge=match(0.70) / RuleTopicJudge=休み(0.70) / RepairJudge=ok(0.80)
 ［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
-ピコ: 休みは釣りなんだね。
-［lint］polite-desu-nda: 「休みは釣りですんだね。」→「休みは釣りなんだね。」
+ピコ: 休みは釣りなんだね。ぼくは水に入れないけど、海の音の話を聞くのは好きだよ。
+［lint］polite-desu-nda: 「休みは釣りですんだね。ぼくは水に入れないけど、海の音の話を聞くのは好きだよ。」→「休みは釣りなんだね。ぼくは水に入れないけど、海の音の話を聞くのは好きだよ。」
 ［plan］echo-assert ［effects］[{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"obligation-first-interpretation","expects":"free","value":"休み","confidence":0.7,"how":"free-proposition"},{"type":"obligation-discharged","id":4,"expects":"free","how":"match"},{"type":"topic-shift","entities":["休み","釣り"]},{"type":"lint","fixes":["polite-desu-nda"]}]
 ［状態］名前=タクヤ 話題=仕事 スタック=[仕事] 義務=[] facts={} likes=[] commitments=0 ground=5 stats={"mood":60,"affection":30,"energy":79,"curiosity":65}
 
@@ -51,10 +51,10 @@
 タクヤ: ブラックバスが好きです
 ［投票］RuleActJudge=assert(0.70) / PredicateJudge=like(0.70) / SlotJudge=filled(0.80) / AnswerJudge=no-obligation(0.50) / RuleTopicJudge=ブラックバス(0.70) / RepairJudge=ok(0.80)
 ［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
-ピコ: ブラックバスが好きなんだね。ブラックバスはどうだった？
-［lint］polite-desu-nda: 「ブラックバスが好きですんだね。ブラックバスはどうだった？」→「ブラックバスが好きなんだね。ブラックバスはどうだった？」
+ピコ: ブラックバスが好きなんだね。ブラックバスの、どこが一番好き？
+［lint］polite-desu-nda: 「ブラックバスが好きですんだね。ブラックバスの、どこが一番好き？」→「ブラックバスが好きなんだね。ブラックバスの、どこが一番好き？」
 ［plan］echo-assert ［effects］[{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"topic-shift","entities":["ブラックバス"]},{"type":"lint","fixes":["polite-desu-nda"]},{"type":"obligation-added","expects":"free"}]
-［状態］名前=タクヤ 話題=仕事 スタック=[仕事] 義務=[{"expects":"free","question":"ブラックバスはどうだった？","options":null,"attempts":0}] facts={} likes=["ブラックバス"] commitments=0 ground=6 stats={"mood":60,"affection":30,"energy":78,"curiosity":66}
+［状態］名前=タクヤ 話題=仕事 スタック=[仕事] 義務=[{"expects":"free","question":"ブラックバスの、どこが一番好き？","options":null,"attempts":0}] facts={} likes=["ブラックバス"] commitments=0 ground=6 stats={"mood":60,"affection":30,"energy":78,"curiosity":66}
 
 --- ターン 7/25 ---
 タクヤ: ブラックバスとは、淡水に住む肉食の魚です
@@ -84,10 +84,10 @@
 タクヤ: 昨日は琵琶湖に行きました
 ［投票］RuleActJudge=assert(0.70) / PredicateJudge=go(0.70) / SlotJudge=filled(0.80) / AnswerJudge=no-obligation(0.50) / RuleTopicJudge=琵琶湖(0.70) / RepairJudge=ok(0.80)
 ［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
-ピコ: 昨日は琵琶湖に行ったんだね。もっと聞かせて？
-［lint］polite-nda-complex: 「昨日は琵琶湖に行きましたんだね。もっと聞かせて？」→「昨日は琵琶湖に行ったんだね。もっと聞かせて？」
+ピコ: 昨日は琵琶湖に行ったんだね。琵琶湖は、どんなところだった？
+［lint］polite-nda-complex: 「昨日は琵琶湖に行きましたんだね。琵琶湖は、どんなところだった？」→「昨日は琵琶湖に行ったんだね。琵琶湖は、どんなところだった？」
 ［plan］echo-assert ［effects］[{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"topic-shift","entities":["琵琶湖","昨日"]},{"type":"lint","fixes":["polite-nda-complex"]},{"type":"obligation-added","expects":"free"}]
-［状態］名前=タクヤ 話題=仕事 スタック=[仕事] 義務=[{"expects":"free","question":"もっと聞かせて？","options":null,"attempts":0}] facts={"ブラックバス":"淡水に住む肉食の魚"} likes=["ブラックバス"] commitments=0 ground=8 stats={"mood":63,"affection":30,"energy":77,"curiosity":72}
+［状態］名前=タクヤ 話題=仕事 スタック=[仕事] 義務=[{"expects":"free","question":"琵琶湖は、どんなところだった？","options":null,"attempts":0}] facts={"ブラックバス":"淡水に住む肉食の魚"} likes=["ブラックバス"] commitments=0 ground=8 stats={"mood":63,"affection":30,"energy":77,"curiosity":72}
 
 --- ターン 11/25 ---
 タクヤ: 昨日どこへ行ったか覚えていますか
@@ -95,7 +95,7 @@
 ［結合］act=question margin=null(単独投票) disagree=false ambiguous=false
 ピコ: 昨日は琵琶湖だよ。前に話してたね。
 ［plan］recall-answer ［effects］[{"type":"judge-injected","act":"question","repair":false,"ambiguous":false},{"type":"obligation-unaddressed","id":6,"streak":1}]
-［状態］名前=タクヤ 話題=仕事 スタック=[仕事] 義務=[{"expects":"free","question":"もっと聞かせて？","options":null,"attempts":0}] facts={"ブラックバス":"淡水に住む肉食の魚"} likes=["ブラックバス"] commitments=0 ground=8 stats={"mood":63,"affection":30,"energy":77,"curiosity":73}
+［状態］名前=タクヤ 話題=仕事 スタック=[仕事] 義務=[{"expects":"free","question":"琵琶湖は、どんなところだった？","options":null,"attempts":0}] facts={"ブラックバス":"淡水に住む肉食の魚"} likes=["ブラックバス"] commitments=0 ground=8 stats={"mood":63,"affection":30,"energy":77,"curiosity":73}
 
 --- ターン 12/25 ---
 タクヤ: すみません、琵琶湖ではなく霞ヶ浦でした
@@ -109,34 +109,34 @@
 タクヤ: 昼食は味噌ラーメンでした
 ［投票］RuleActJudge=assert(0.85) / PredicateJudge=copula(0.85) / SlotJudge=filled(0.80) / AnswerJudge=no-obligation(0.50) / RuleTopicJudge=昼食(0.70) / RepairJudge=ok(0.80)
 ［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
-ピコ: 昼食は味噌ラーメンだったんだね。それで、どうなったの？
-［lint］polite-nda-complex: 「昼食は味噌ラーメンでしたんだね。それで、どうなったの？」→「昼食は味噌ラーメンだったんだね。それで、どうなったの？」
-［plan］echo-assert ［effects］[{"type":"grounding-expired","text":"ブラックバスとは、淡水に住む肉食の魚です"},{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"topic-shift","entities":["昼食","味噌ラーメン"]},{"type":"lint","fixes":["polite-nda-complex"]},{"type":"obligation-added","expects":"free"}]
-［状態］名前=タクヤ 話題=仕事 スタック=[仕事] 義務=[{"expects":"free","question":"それで、どうなったの？","options":null,"attempts":0}] facts={"ブラックバス":"淡水に住む肉食の魚"} likes=["ブラックバス"] commitments=0 ground=9 stats={"mood":63,"affection":30,"energy":76,"curiosity":75}
+ピコ: 昼食は味噌ラーメンだったんだね。ぼくは食べられないけど、美味しいものの話は言葉のごちそうだよ。
+［lint］polite-nda-complex: 「昼食は味噌ラーメンでしたんだね。ぼくは食べられないけど、美味しいものの話は言葉のごちそうだよ。」→「昼食は味噌ラーメンだったんだね。ぼくは食べられないけど、美味しいものの話は言葉のごちそうだよ。」
+［plan］echo-assert ［effects］[{"type":"grounding-expired","text":"ブラックバスとは、淡水に住む肉食の魚です"},{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"topic-shift","entities":["昼食","味噌ラーメン"]},{"type":"lint","fixes":["polite-nda-complex"]}]
+［状態］名前=タクヤ 話題=仕事 スタック=[仕事] 義務=[] facts={"ブラックバス":"淡水に住む肉食の魚"} likes=["ブラックバス"] commitments=0 ground=9 stats={"mood":63,"affection":30,"energy":76,"curiosity":75}
 
 --- ターン 14/25 ---
 タクヤ: 明日も雨でしょうか
-［投票］RuleActJudge=question(0.50) / PredicateJudge=fragment(0.50) / SlotJudge=sparse(0.80) / AnswerJudge=unaddressed(0.60) / RuleTopicJudge=unknown(0.30) / RepairJudge=ok(0.80)
+［投票］RuleActJudge=question(0.50) / PredicateJudge=fragment(0.50) / SlotJudge=sparse(0.80) / AnswerJudge=no-obligation(0.50) / RuleTopicJudge=unknown(0.30) / RepairJudge=ok(0.80)
 ［結合］act=question margin=null(単独投票) disagree=false ambiguous=false
 ピコ: そうかもしれないね。どうなるかな。
-［plan］probability-answer ［effects］[{"type":"judge-injected","act":"question","repair":false,"ambiguous":false},{"type":"obligation-unaddressed","id":7,"streak":1}]
-［状態］名前=タクヤ 話題=仕事 スタック=[仕事] 義務=[{"expects":"free","question":"それで、どうなったの？","options":null,"attempts":0}] facts={"ブラックバス":"淡水に住む肉食の魚"} likes=["ブラックバス"] commitments=0 ground=9 stats={"mood":63,"affection":30,"energy":76,"curiosity":76}
+［plan］probability-answer ［effects］[{"type":"judge-injected","act":"question","repair":false,"ambiguous":false}]
+［状態］名前=タクヤ 話題=仕事 スタック=[仕事] 義務=[] facts={"ブラックバス":"淡水に住む肉食の魚"} likes=["ブラックバス"] commitments=0 ground=9 stats={"mood":63,"affection":30,"energy":76,"curiosity":76}
 
 --- ターン 15/25 ---
 タクヤ: 雨なら家でファミコンをします
-［投票］RuleActJudge=assert(0.70) / PredicateJudge=do(0.70) / SlotJudge=filled(0.80) / AnswerJudge=match(0.70) / RuleTopicJudge=ファミコン(0.70) / RepairJudge=ok(0.80)
+［投票］RuleActJudge=assert(0.70) / PredicateJudge=do(0.70) / SlotJudge=filled(0.80) / AnswerJudge=no-obligation(0.50) / RuleTopicJudge=ファミコン(0.70) / RepairJudge=ok(0.80)
 ［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
-ピコ: 雨なら家でファミコンをするんだね。もっと聞かせて？
-［lint］polite-masu-nda: 「雨なら家でファミコンをしますんだね。もっと聞かせて？」→「雨なら家でファミコンをするんだね。もっと聞かせて？」
-［plan］echo-assert ［effects］[{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"obligation-first-interpretation","expects":"free","value":"ファミコン","confidence":0.7,"how":"free-proposition"},{"type":"obligation-discharged","id":7,"expects":"free","how":"match"},{"type":"topic-shift","entities":["ファミコン","家","雨なら"]},{"type":"lint","fixes":["polite-masu-nda"]},{"type":"obligation-added","expects":"free"}]
-［状態］名前=タクヤ 話題=仕事 スタック=[仕事] 義務=[{"expects":"free","question":"もっと聞かせて？","options":null,"attempts":0}] facts={"ブラックバス":"淡水に住む肉食の魚"} likes=["ブラックバス"] commitments=0 ground=10 stats={"mood":63,"affection":30,"energy":75,"curiosity":77}
+ピコ: 雨なら家でファミコンをするんだね。そっちは今、どんな空？
+［lint］polite-masu-nda: 「雨なら家でファミコンをしますんだね。そっちは今、どんな空？」→「雨なら家でファミコンをするんだね。そっちは今、どんな空？」
+［plan］echo-assert ［effects］[{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"topic-shift","entities":["ファミコン","家","雨なら"]},{"type":"lint","fixes":["polite-masu-nda"]},{"type":"obligation-added","expects":"free"}]
+［状態］名前=タクヤ 話題=仕事 スタック=[仕事] 義務=[{"expects":"free","question":"そっちは今、どんな空？","options":null,"attempts":0}] facts={"ブラックバス":"淡水に住む肉食の魚"} likes=["ブラックバス"] commitments=0 ground=10 stats={"mood":63,"affection":30,"energy":75,"curiosity":77}
 
 --- ターン 16/25 ---
 タクヤ: ファミコンとは、任天堂の8ビット家庭用ゲーム機です
 ［投票］RuleActJudge=teach(0.70) / PredicateJudge=copula(0.55) / SlotJudge=filled(0.80) / AnswerJudge=match(0.70) / RuleTopicJudge=ファミコン(0.70) / RepairJudge=ok(0.80)
 ［結合］act=teach margin=null(単独投票) disagree=false ambiguous=false
 ピコ: 「ファミコン」は「任天堂の8ビット家庭用ゲーム機」だね。覚えたよ、ありがとう。
-［plan］learned ［effects］[{"type":"judge-injected","act":"teach","repair":false,"ambiguous":false},{"type":"obligation-first-interpretation","expects":"free","value":"ファミコン","confidence":0.7,"how":"free-proposition"},{"type":"obligation-discharged","id":8,"expects":"free","how":"match"},{"type":"learned","word":"ファミコン"}]
+［plan］learned ［effects］[{"type":"judge-injected","act":"teach","repair":false,"ambiguous":false},{"type":"obligation-first-interpretation","expects":"free","value":"ファミコン","confidence":0.7,"how":"free-proposition"},{"type":"obligation-discharged","id":7,"expects":"free","how":"match"},{"type":"learned","word":"ファミコン"}]
 ［状態］名前=タクヤ 話題=仕事 スタック=[仕事] 義務=[] facts={"ブラックバス":"淡水に住む肉食の魚","ファミコン":"任天堂の8ビット家庭用ゲーム機"} likes=["ブラックバス"] commitments=0 ground=10 stats={"mood":66,"affection":30,"energy":75,"curiosity":80}
 
 --- ターン 17/25 ---
@@ -151,18 +151,18 @@
 タクヤ: 来月、北海道へ行きます
 ［投票］RuleActJudge=assert(0.70) / PredicateJudge=go(0.70) / SlotJudge=filled(0.80) / AnswerJudge=no-obligation(0.50) / RuleTopicJudge=北海道(0.70) / RepairJudge=ok(0.80)
 ［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
-ピコ: 来月は北海道へ行くんだね。それで、どうなったの？
-［lint］polite-masu-nda: 「来月は北海道へ行きますんだね。それで、どうなったの？」→「来月は北海道へ行くんだね。それで、どうなったの？」
+ピコ: 来月は北海道へ行くんだね。楽しみだね。何を一番楽しみにしてる？
+［lint］polite-masu-nda: 「来月は北海道へ行きますんだね。楽しみだね。何を一番楽しみにしてる？」→「来月は北海道へ行くんだね。楽しみだね。何を一番楽しみにしてる？」
 ［plan］echo-assert ［effects］[{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"topic-shift","entities":["北海道","来月"]},{"type":"lint","fixes":["polite-masu-nda"]},{"type":"obligation-added","expects":"free"}]
-［状態］名前=タクヤ 話題=仕事 スタック=[仕事] 義務=[{"expects":"free","question":"それで、どうなったの？","options":null,"attempts":0}] facts={"ブラックバス":"淡水に住む肉食の魚","ファミコン":"任天堂の8ビット家庭用ゲーム機"} likes=["ブラックバス"] commitments=0 ground=13 stats={"mood":74,"affection":35,"energy":74,"curiosity":82}
+［状態］名前=タクヤ 話題=仕事 スタック=[仕事] 義務=[{"expects":"free","question":"何を一番楽しみにしてる？","options":null,"attempts":0}] facts={"ブラックバス":"淡水に住む肉食の魚","ファミコン":"任天堂の8ビット家庭用ゲーム機"} likes=["ブラックバス"] commitments=0 ground=13 stats={"mood":74,"affection":35,"energy":74,"curiosity":82}
 
 --- ターン 19/25 ---
 タクヤ: 飛行機は苦手です。船で行きます
 ［投票］RuleActJudge=assert(0.70) / PredicateJudge=skill(0.85) / SlotJudge=filled(0.80) / AnswerJudge=match(0.70) / RuleTopicJudge=飛行機(thing)(0.70) / RepairJudge=ok(0.80)
 ［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
-ピコ: 飛行機は苦手なんだね。
-［lint］polite-desu-nda: 「飛行機は苦手ですんだね。」→「飛行機は苦手なんだね。」
-［plan］echo-assert ［effects］[{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"obligation-first-interpretation","expects":"free","value":"飛行機","confidence":0.7,"how":"free-proposition"},{"type":"obligation-discharged","id":9,"expects":"free","how":"match"},{"type":"topic-shift","entities":["飛行機","船"]},{"type":"lint","fixes":["polite-desu-nda"]}]
+ピコ: 飛行機は苦手なんだね。苦手なものは無理しなくていいよね。ぼくは旅に出られないけど、話を聞くと一緒に行った気分になるよ。
+［lint］polite-desu-nda: 「飛行機は苦手ですんだね。苦手なものは無理しなくていいよね。ぼくは旅に出られないけど、話を聞くと一緒に行った気分になるよ。」→「飛行機は苦手なんだね。苦手なものは無理しなくていいよね。ぼくは旅に出られないけど、話を聞くと一緒に行った気分になるよ。」
+［plan］echo-assert ［effects］[{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"obligation-first-interpretation","expects":"free","value":"飛行機","confidence":0.7,"how":"free-proposition"},{"type":"obligation-discharged","id":8,"expects":"free","how":"match"},{"type":"topic-shift","entities":["飛行機","船"]},{"type":"lint","fixes":["polite-desu-nda"]}]
 ［状態］名前=タクヤ 話題=仕事 スタック=[仕事] 義務=[] facts={"ブラックバス":"淡水に住む肉食の魚","ファミコン":"任天堂の8ビット家庭用ゲーム機"} likes=["ブラックバス"] commitments=0 ground=14 stats={"mood":74,"affection":35,"energy":74,"curiosity":83}
 
 --- ターン 20/25 ---
@@ -178,7 +178,7 @@
 ［投票］RuleActJudge=assert(0.70) / PredicateJudge=say(0.55) / SlotJudge=filled(0.80) / AnswerJudge=match(0.70) / RuleTopicJudge=塩分(0.70) / RepairJudge=ok(0.80)
 ［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
 ピコ: なるほど、塩分の話だね。大丈夫？
-［plan］receive-assert ［effects］[{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"obligation-first-interpretation","expects":"free","value":"減らすよう","confidence":0.7,"how":"free-proposition"},{"type":"obligation-discharged","id":10,"expects":"free","how":"match"},{"type":"topic-shift","entities":["減らすよう","塩分"]},{"type":"obligation-added","expects":"free"}]
+［plan］receive-assert ［effects］[{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"obligation-first-interpretation","expects":"free","value":"減らすよう","confidence":0.7,"how":"free-proposition"},{"type":"obligation-discharged","id":9,"expects":"free","how":"match"},{"type":"topic-shift","entities":["減らすよう","塩分"]},{"type":"obligation-added","expects":"free"}]
 ［状態］名前=タクヤ 話題=仕事 スタック=[仕事] 義務=[{"expects":"free","question":"大丈夫？","options":null,"attempts":0}] facts={"ブラックバス":"淡水に住む肉食の魚","ファミコン":"任天堂の8ビット家庭用ゲーム機"} likes=["ブラックバス"] commitments=0 ground=16 stats={"mood":74,"affection":35,"energy":73,"curiosity":85}
 
 --- ターン 22/25 ---
@@ -186,7 +186,7 @@
 ［投票］RuleActJudge=invitation(0.70) / PredicateJudge=go(0.70) / SlotJudge=filled(0.80) / AnswerJudge=unaddressed(0.60) / RuleTopicJudge=今度の日曜一緒(0.70) / RepairJudge=ok(0.80)
 ［結合］act=invitation margin=null(単独投票) disagree=false ambiguous=false
 ピコ: いいね、行こう！楽しみだなあ。約束として覚えておくよ。
-［plan］invitation-accept ［effects］[{"type":"judge-injected","act":"invitation","repair":false,"ambiguous":false},{"type":"obligation-unaddressed","id":11,"streak":1},{"type":"commitment-added","kind":"invitation"}]
+［plan］invitation-accept ［effects］[{"type":"judge-injected","act":"invitation","repair":false,"ambiguous":false},{"type":"obligation-unaddressed","id":10,"streak":1},{"type":"commitment-added","kind":"invitation"}]
 ［状態］名前=タクヤ 話題=仕事 スタック=[仕事] 義務=[{"expects":"free","question":"大丈夫？","options":null,"attempts":0}] facts={"ブラックバス":"淡水に住む肉食の魚","ファミコン":"任天堂の8ビット家庭用ゲーム機"} likes=["ブラックバス"] commitments=1 ground=16 stats={"mood":78,"affection":35,"energy":73,"curiosity":86}
 
 --- ターン 23/25 ---
@@ -194,16 +194,16 @@
 ［投票］RuleActJudge=assert(0.70) / PredicateJudge=do(0.55) / SlotJudge=filled(0.80) / AnswerJudge=match(0.70) / RuleTopicJudge=竿(0.70) / RepairJudge=ok(0.80)
 ［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
 ピコ: そっか、竿の話だね。それで、どうなったの？
-［plan］receive-assert ［effects］[{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"obligation-first-interpretation","expects":"free","value":"竿","confidence":0.7,"how":"free-proposition"},{"type":"obligation-discharged","id":11,"expects":"free","how":"match"},{"type":"topic-shift","entities":["竿","お貸し"]},{"type":"obligation-added","expects":"free"}]
+［plan］receive-assert ［effects］[{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"obligation-first-interpretation","expects":"free","value":"竿","confidence":0.7,"how":"free-proposition"},{"type":"obligation-discharged","id":10,"expects":"free","how":"match"},{"type":"topic-shift","entities":["竿","お貸し"]},{"type":"obligation-added","expects":"free"}]
 ［状態］名前=タクヤ 話題=仕事 スタック=[仕事] 義務=[{"expects":"free","question":"それで、どうなったの？","options":null,"attempts":0}] facts={"ブラックバス":"淡水に住む肉食の魚","ファミコン":"任天堂の8ビット家庭用ゲーム機"} likes=["ブラックバス"] commitments=1 ground=17 stats={"mood":78,"affection":35,"energy":73,"curiosity":87}
 
 --- ターン 24/25 ---
 タクヤ: 何の話をしていましたか
 ［投票］RuleActJudge=question(0.55) / PredicateJudge=exist(0.55) / SlotJudge=filled(0.80) / AnswerJudge=unaddressed(0.60) / RuleTopicJudge=何の話(0.70) / RepairJudge=ok(0.80)
 ［結合］act=question margin=null(単独投票) disagree=false ambiguous=false
-ピコ: うん、話題は仕事と移ってきて、今は「仕事」の話だね。昨日は霞ヶ浦に行った。それから、ファミコンのこと。それから、竿のこと。それから、ブラックバスが好きなこと。それから、約束の「今度の日曜、一緒に釣りに行きませんか」。そんな話をしてたよ。
-［lint］echo-polite-final: 「うん、話題は仕事と移ってきて、今は「仕事」の話だね。昨日は霞ヶ浦に行きました。それから、ファミコンのこと。それから、竿のこと。それから、ブラックバスが好きなこと。それから、約束の「今度の日曜、一緒に釣りに行きませんか」。そんな話をしてたよ。」→「うん、話題は仕事と移ってきて、今は「仕事」の話だね。昨日は霞ヶ浦に行った。それから、ファミコンのこと。それから、竿のこと。それから、ブラックバスが好きなこと。それから、約束の「今度の日曜、一緒に釣りに行きませんか」。そんな話をしてたよ。」
-［plan］summary ［effects］[{"type":"judge-injected","act":"question","repair":false,"ambiguous":false},{"type":"obligation-unaddressed","id":13,"streak":1},{"type":"lint","fixes":["echo-polite-final"]}]
+ピコ: うん、話題は仕事と移ってきて、今は「仕事」の話だね。まず、昨日は霞ヶ浦に行った。それから、ファミコンのこと。それから、竿のこと。それから、ブラックバスが好きなこと。それから、約束の「今度の日曜、一緒に釣りに行きませんか」。そんなふうに話が進んできたよ。
+［lint］echo-polite-final: 「うん、話題は仕事と移ってきて、今は「仕事」の話だね。まず、昨日は霞ヶ浦に行きました。それから、ファミコンのこと。それから、竿のこと。それから、ブラックバスが好きなこと。それから、約束の「今度の日曜、一緒に釣りに行きませんか」。そんなふうに話が進んできたよ。」→「うん、話題は仕事と移ってきて、今は「仕事」の話だね。まず、昨日は霞ヶ浦に行った。それから、ファミコンのこと。それから、竿のこと。それから、ブラックバスが好きなこと。それから、約束の「今度の日曜、一緒に釣りに行きませんか」。そんなふうに話が進んできたよ。」
+［plan］summary ［effects］[{"type":"judge-injected","act":"question","repair":false,"ambiguous":false},{"type":"obligation-unaddressed","id":12,"streak":1},{"type":"lint","fixes":["echo-polite-final"]}]
 ［状態］名前=タクヤ 話題=仕事 スタック=[仕事] 義務=[{"expects":"free","question":"それで、どうなったの？","options":null,"attempts":0}] facts={"ブラックバス":"淡水に住む肉食の魚","ファミコン":"任天堂の8ビット家庭用ゲーム機"} likes=["ブラックバス"] commitments=1 ground=17 stats={"mood":78,"affection":35,"energy":72,"curiosity":88}
 
 --- ターン 25/25 ---
@@ -211,5 +211,5 @@
 ［投票］RuleActJudge=farewell(0.90) / PredicateJudge=farewell(0.90) / SlotJudge=sparse(0.80) / AnswerJudge=unaddressed(0.60) / RuleTopicJudge=unknown(0.30) / RepairJudge=ok(0.80)
 ［結合］act=farewell margin=null(単独投票) disagree=false ambiguous=false
 ピコ: またね、タクヤさん。また明日ね。今日は仕事の話が楽しかったよ。
-［plan］farewell ［effects］[{"type":"judge-injected","act":"farewell","repair":false,"ambiguous":false},{"type":"obligation-unaddressed","id":13,"streak":2}]
+［plan］farewell ［effects］[{"type":"judge-injected","act":"farewell","repair":false,"ambiguous":false},{"type":"obligation-unaddressed","id":12,"streak":2}]
 ［状態］名前=タクヤ 話題=仕事 スタック=[仕事] 義務=[{"expects":"free","question":"それで、どうなったの？","options":null,"attempts":0}] facts={"ブラックバス":"淡水に住む肉食の魚","ファミコン":"任天堂の8ビット家庭用ゲーム機"} likes=["ブラックバス"] commitments=1 ground=17 stats={"mood":78,"affection":35,"energy":72,"curiosity":89}

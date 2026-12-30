@@ -752,4 +752,29 @@ ok(r.text.indexOf('祖母が編んだ帽子をかぶった子供が公園で遊�
    'double nested relative echo intact: ' + r.text);
 
 
+/* --- 貢献層（会話品質の骨格） --- */
+var cQ = F.createController(); cQ.greeting();
+cQ.userTurn('タクヤです'); cQ.userTurn('仕事の話をしましょう');
+r = cQ.userTurn('今日は現場でした。疲れました');
+ok(r.text.indexOf('お疲れさま') >= 0, 'empathy for fatigue: ' + r.text);
+r = cQ.userTurn('来月、北海道へ行きます');
+ok(r.text.indexOf('楽しみにしてる') >= 0 &&
+   r.text.indexOf('どうなった') < 0,
+   'specific future question, no past follow-up: ' + r.text);
+ok(F.contribution.affectOf('腰が痛いです').valence < 0,
+   'affect judge negative');
+ok(F.contribution.specificQuestion(cQ.state(), 'ブラックバスが好きです',
+   null, 'ブラックバス').text.indexOf('どこが一番好き') >= 0,
+   'specific like question');
+var cQ2 = F.createController(); cQ2.greeting();
+cQ2.userTurn('アオイです'); cQ2.userTurn('山の話をしましょう');
+var sawDisclosure = false;
+['昨日は霧ヶ峰に行きました','温泉が好きです','星空も好きです',
+ '週に三回、山に登ります','雲海を見ました'].forEach(function (x) {
+  var rr = cQ2.userTurn(x);
+  if (rr.text.indexOf('ぼくは') >= 0) sawDisclosure = true;
+});
+ok(sawDisclosure, 'self-disclosure card appears for contribution balance');
+ok(F.contribution.SELF_CARDS.length >= 10, 'self cards present');
+
 console.log('foundation.test.js: ' + n + ' assertions passed');

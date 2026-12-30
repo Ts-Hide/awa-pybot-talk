@@ -38,7 +38,9 @@
       topicStack: [],    // {topic,sinceTurn,lastTurn,entities,kind,parent}
       topicHistory: [],  // {topic,turn,event:push|pop|return|subtopic}
       working: { entities: [], lastOwn: null, lastConfirmTurn: -99,
-                 rephraseCount: 0, lastTopic: null, lastQuestionTurn: -99 },
+                 rephraseCount: 0, lastTopic: null, lastQuestionTurn: -99,
+                 partnerStreak: 0, lastDisclosureTurn: -99,
+                 usedDisclosures: [], lastInitiativeTurn: -99 },
       /* 場所エピソード: 共通基盤の上限で古い命題が剪定されても
          「昨日どこへ行った？」に答えられるよう小さく保持する。 */
       episodicPlaces: [],  // {place,time,turn}
@@ -121,6 +123,225 @@
     var last = state.working.lastQuestionTurn;
     if (typeof last === 'number' && state.turn - last < 2) return '';
     return followUpQuestion(state, entity);
+  }
+
+  /* ============ 貢献層（会話品質の骨格） ============
+     EVALUATION.md の弱み（反復＋汎用質問／自己開示ゼロ／定型共感／
+     意味接続なし）への骨格側の答え。部品は ContributionCard を
+     やり取りする小さな判定機で、軽量LLMに総入れ替えできるよう
+     入出力契約を固定する（CONTRIBUTION.md）。
+     Card: {kind:'empathy'|'link'|'disclosure'|'question'|'phatic'|
+            'initiative', text, entity, valence, confidence, source}
+     規則版は source:'rule'。LLM版は同じ形を返せば差し替え可能で、
+     状態遷移（義務・話題・記憶）は骨格側が握り続ける。 */
+  var AFFECT_LEXICON = [
+    { re: /疲れ|しんどい|へとへと/, valence: -0.6, label: 'fatigue',
+      empathy: 'それはお疲れさま。' },
+    { re: /痛い|痛み|こって|血圧|塩分|健康診断|病院|整体/,
+      valence: -0.6, label: 'body',
+      empathy: '体のことだと心配だね。' },
+    { re: /悲しい|寂しい|泣/, valence: -0.8, label: 'sad',
+      empathy: 'そっか、それは寂しいね。' },
+    { re: /心配|不安|怖い/, valence: -0.6, label: 'worry',
+      empathy: '心配だね。' },
+    { re: /大変|忙しい|未着手|まだ作って|まだ見て/,
+      valence: -0.4, label: 'busy', empathy: '大変だね。' },
+    { re: /眠い|寝不足/, valence: -0.4, label: 'sleepy',
+      empathy: '眠いのはつらいね。' },
+    { re: /苦手|嫌い|だめだ/, valence: -0.4, label: 'dislike',
+      empathy: '苦手なものは無理しなくていいよね。' },
+    { re: /うれしい|嬉しい|楽しかった|楽しい|よかった/,
+      valence: 0.8, label: 'joy', empathy: 'いいねえ、ぼくまでうれしくなるよ。' },
+    { re: /美味しい|おいしい|うまい/, valence: 0.7, label: 'tasty',
+      empathy: '美味しいものは幸せだね。' },
+    { re: /すごい|きれい|綺麗|美しい|儚い/, valence: 0.6,
+      label: 'wonder', empathy: 'わあ、それは心に残りそうだね。' },
+    { re: /面白い|おもしろい|笑|あはは|ふふ/, valence: 0.7,
+      label: 'funny', empathy: 'あはは、それは面白いね。' },
+    { re: /好き|大好き/, valence: 0.6, label: 'like',
+      empathy: null },
+  ];
+  function affectOf(text) {
+    var t = String(text || '');
+    for (var i = 0; i < AFFECT_LEXICON.length; i++)
+      if (AFFECT_LEXICON[i].re.test(t))
+        return { valence: AFFECT_LEXICON[i].valence,
+                 label: AFFECT_LEXICON[i].label,
+                 empathy: AFFECT_LEXICON[i].empathy,
+                 confidence: 0.8, source: 'rule' };
+    return { valence: 0, label: 'neutral', empathy: null,
+             confidence: 0.5, source: 'rule' };
+  }
+  /* ピコの自己開示カード: 経験の捏造はしない。「言葉でしか
+     知らないけど」と正直に置き、好み・想像・意見として差し出す。
+     LLM版はこのカード列を生成に差し替えてよいが、事実主張は
+     カードの範囲に限る契約。 */
+  var SELF_CARDS = [
+    { id: 'mountain', keys: /山|温泉|星空|稜線|雲海|登山|霧ヶ峰|車山/,
+      text: 'ぼくは言葉でしか知らないけど、山の空気って冷たくて気持ちいいんだろうなあ。' },
+    { id: 'sea', keys: /海|浜|潮|釣り|魚|バス|湖/,
+      text: 'ぼくは水に入れないけど、海の音の話を聞くのは好きだよ。' },
+    { id: 'bread-food', keys: /パン|カレー|そば|ラーメン|湯豆腐|食べ|昼食|朝ごはん|抹茶|ほうじ茶|お茶|ココア/,
+      text: 'ぼくは食べられないけど、美味しいものの話は言葉のごちそうだよ。' },
+    { id: 'book', keys: /本|物語|源氏|巻|読む|図書館|小説/,
+      text: 'ぼくも物語が好きだよ。言葉の中に住んでるみたいなものだからね。' },
+    { id: 'cat', keys: /猫|犬|ペット/,
+      text: '猫の話、いいなあ。ぼくは撫でられないけど、写真の話だけでもうれしいよ。' },
+    { id: 'weather', keys: /雨|晴れ|天気|雪|紅葉|空/,
+      text: 'ぼくは空を見られないけど、天気の話を聞くと季節が分かる気がするよ。' },
+    { id: 'work', keys: /仕事|現場|資料|事務|パソコン|働/,
+      text: 'ぼくも言葉の仕事をしてるよ。覚えたり、思い出したりね。' },
+    { id: 'camera', keys: /カメラ|写真|フィルム|撮/,
+      text: '写真の話、好きだよ。一瞬を言葉じゃなく残すところが、ぼくと逆で面白いね。' },
+    { id: 'retro', keys: /ファミコン|レトロ|ゲーム|8ビット/,
+      text: 'レトロな機械の話、大好きだよ。ぼくの親戚みたいなものだからね。' },
+    { id: 'music', keys: /音楽|歌|ピアノ|曲/,
+      text: 'ぼくは音の骨格も好きだよ。言葉と似てて、並び方で気持ちが変わるんだ。' },
+    { id: 'health', keys: /血圧|塩分|腰|肩|目|病院|整体|健康|疲れ|痛い/,
+      text: 'ぼくは体がないから、体の話を聞くと大事にしなきゃって思うよ。' },
+    { id: 'travel', keys: /旅行|京都|北海道|沖縄|宿|飛行機|船/,
+      text: 'ぼくは旅に出られないけど、話を聞くと一緒に行った気分になるよ。' },
+    { id: 'words', keys: /言葉|覚え|名前|話/,
+      text: 'ぼくは新しい言葉を覚えるのが一番好きだよ。' },
+  ];
+  function selfDisclosure(state, text, entity) {
+    /* 話題ラベルだけで自己開示を選ぶと文脈ずれになる（飛行機の話に
+       仕事カード）。発話と実体にだけ結び付ける。 */
+    var hay = String(text || '') + ' ' + (entity || '');
+    var used = (state.working && state.working.usedDisclosures) || [];
+    for (var i = 0; i < SELF_CARDS.length; i++) {
+      var c = SELF_CARDS[i];
+      if (c.keys.test(hay) && used.indexOf(c.id) < 0)
+        return { kind: 'disclosure', id: c.id, text: c.text,
+                 entity: entity || null, confidence: 0.75,
+                 source: 'rule' };
+    }
+    return null;
+  }
+  /* 具体的な質問: 時制・述語・実体・カテゴリから選ぶ。
+     未来に「どうなったの？」を付けない（評価弱み1）。 */
+  function specificQuestion(state, text, skel, entity) {
+    var t = String(text || '');
+    var tense = skel && skel.tense;
+    var frame = skel && skel.predicate && skel.predicate.frame;
+    var q = null;
+    if (/(来月|来週|今度).*(行|旅行|帰|会|見)|行きたい|楽しみ/.test(t) &&
+        !/昨日|先月|去年|雨|会議|仕事|資料|予報/.test(t))
+      q = '楽しみだね。何を一番楽しみにしてる？';
+    else if (frame === 'like' || /好き/.test(t))
+      q = entity ? entity + 'の、どこが一番好き？' : 'どこが一番好き？';
+    else if (/(疲れ|痛い|こって|血圧|塩分|健康診断)/.test(t))
+      q = '少し休めそう？';
+    else if (/(仕事|現場|資料|事務)/.test(t))
+      q = '今日はどんな仕事だった？';
+    else if (/(雨|晴れ|天気|雪)/.test(t))
+      q = 'そっちは今、どんな空？';
+    else if (/(食べ|昼食|朝ごはん|ラーメン|カレー|そば|パン|湯豆腐|抹茶|ほうじ茶)/.test(t))
+      q = '味はどんな感じだった？';
+    else if (/(行きました|行った|旅行|宿)/.test(t) && entity &&
+             /(京都|北海道|沖縄|湖|山|海|川|公園|神社|店|宿|島|町|村|駅|港|市場|天文台|図書館)/.test(entity))
+      q = entity + 'は、どんなところだった？';
+    else if (tense === 'past' && !/(買いました|買った|作りました)/.test(t))
+      q = 'その時、どんな感じだった？';
+    else if (entity && entity.length >= 2 && entity.length <= 8 &&
+             !/^(そろそろ|新しい|三回|日焼け|心配|会議|資料)/.test(entity) &&
+             !/(心配|不安|痛い)/.test(t))
+      q = entity + 'の、どんなところが印象に残ってる？';
+    if (!q) return null;
+    return { kind: 'question', text: q, entity: entity || null,
+             confidence: 0.7, source: 'rule' };
+  }
+  /* 意味の接続: 新しい発話を既存の記憶（好み・事実・話題・
+     共通基盤）に結ぶ。逐語想起でなく関係を一言添える。 */
+  function meaningLink(state, text, entity) {
+    if (!entity) return null;
+    var likes = (state.profile && state.profile.likes) || [];
+    /* 今まさに覚えた好み・事実を「前に言ってた」とは言わない */
+    var prior = (state.commonGround || []).some(function (g) {
+      return !g.superseded && g.turn <= state.turn - 3 &&
+        (g.entities || []).indexOf(entity) >= 0;
+    });
+    if (prior && likes.indexOf(entity) >= 0)
+      return { kind: 'link', entity: entity, confidence: 0.85,
+               source: 'rule',
+               text: '前に好きだって言ってた' + entity + 'だね。' };
+    if (prior && state.facts && state.facts[entity])
+      return { kind: 'link', entity: entity, confidence: 0.85,
+               source: 'rule',
+               text: '教えてもらった' + entity + 'だね。' };
+    var cat = null;
+    try { cat = likeCategory(entity, state); } catch (e) {}
+    if (cat && likes.some(function (l) {
+          return l !== entity && likeCategory(l, state) === cat; }))
+      return { kind: 'link', entity: entity, confidence: 0.65,
+               source: 'rule',
+               text: '好きな' + likeCategoryLabel(cat) + 'の話だね。' };
+    var topic = currentTopic(state);
+    if (topic && entity !== topic &&
+        state.topicStack.some(function (x) { return x.topic === entity; }))
+      return { kind: 'link', entity: entity, confidence: 0.7,
+               source: 'rule',
+               text: 'さっきの' + entity + 'の話とつながるね。' };
+    return null;
+  }
+  /* 貢献の選択: 共感（感情があれば最優先）＋接続／自己開示／
+     具体質問のうち1つ。相手が内容を供給し続ける streak が
+     長いほど自己開示で対等さを取り戻す（貢献バランス）。 */
+  function contributionTail(state, text, skel, entity) {
+    if (state.verbosity === 0) return '';
+    var w = state.working;
+    w.partnerStreak = (w.partnerStreak || 0) + 1;
+    var affect = affectOf(text);
+    var parts = [];
+    if (affect.empathy && affect.valence !== 0) parts.push(affect.empathy);
+    var link = meaningLink(state, text, entity);
+    var sinceDisclosure = state.turn - (w.lastDisclosureTurn != null
+      ? w.lastDisclosureTurn : -99);
+    var disclosure = null;
+    if (w.partnerStreak >= 3 && sinceDisclosure >= 4)
+      disclosure = selfDisclosure(state, text, entity);
+    if (disclosure) {
+      parts.push(disclosure.text);
+      w.usedDisclosures = (w.usedDisclosures || []).concat([disclosure.id]);
+      w.lastDisclosureTurn = state.turn;
+      w.partnerStreak = 0;
+      state.working.lastContribution = disclosure;
+      return parts.join('');
+    }
+    if (link && state.turn % 2 === 0) {
+      parts.push(link.text);
+      state.working.lastContribution = link;
+      return parts.join('');
+    }
+    var lastQ = w.lastQuestionTurn;
+    if (!(typeof lastQ === 'number' && state.turn - lastQ < 2)) {
+      var q = specificQuestion(state, text, skel, entity);
+      if (q) {
+        parts.push(q.text);
+        state.working.lastContribution = q;
+        return parts.join('');
+      }
+      if (!parts.length) return maybeFollowUp(state, entity);
+    }
+    return parts.join('');
+  }
+  /* 主導権: 相手の断片・相づちが続いたら、記憶から話題を
+     差し出す（相手が止まれば会話も止まる、への対策）。 */
+  function initiativeOffer(state) {
+    var w = state.working;
+    if (state.turn - (w.lastInitiativeTurn != null
+        ? w.lastInitiativeTurn : -99) < 6) return null;
+    var likes = ((state.profile && state.profile.likes) || [])
+      .map(function (l) { return l.replace(/^[はがもを]+/, ''); })
+      .filter(Boolean);
+    var factKeys = Object.keys(state.facts || {});
+    var cand = likes[likes.length - 1] || factKeys[factKeys.length - 1] ||
+      currentTopic(state);
+    if (!cand) return null;
+    w.lastInitiativeTurn = state.turn;
+    return { kind: 'initiative', entity: cand, confidence: 0.65,
+             source: 'rule',
+             text: 'そういえば、' + cand + 'の話、もっと聞きたいな。' };
   }
   /* 安全な実体キーワード（次課題1）: 骨格が崩れて復唱できない時も、
      内容に触れる受け止めができるよう、表面・スロットから
@@ -2603,7 +2824,9 @@
           case 'learned':
             bump({ mood: 3, curiosity: 2 });
             return '「' + plan.learned.word + '」は「' + plan.learned.def +
-              '」だね。覚えたよ、ありがとう。';
+              '」だね。覚えたよ、ありがとう。' +
+              (state.turn % 3 === 0
+                ? '実際に見たことある？' : '');
           case 'praise':
             return style.joy ? 'えへへ、ほめられた。うれしいなあ。'
                              : 'えへへ、ありがとう。うれしいよ。';
@@ -2694,8 +2917,8 @@
             }
             if (!parts.length)
               return path || 'まだ何も話してないよ。これから話そう。';
-            return 'うん、' + path + parts.join('。それから、') +
-              '。そんな話をしてたよ。';
+            return 'うん、' + path + 'まず、' + parts.join('。それから、') +
+              '。そんなふうに話が進んできたよ。';
           }
           case 'recall-fact':
             return 'うん、覚えてるよ。「' +
@@ -2925,7 +3148,8 @@
             acceptGround(state, 'pico');
             return gen + 'んだね。' +
               (style.distress || state.verbosity === 0
-                ? '' : maybeFollowUp(state, entities[0]));
+                ? '' : contributionTail(state, text, plan.skeleton,
+                                        entities[0]));
           }
           case 'receive-assert': {
             acceptGround(state, 'pico');
@@ -2941,7 +3165,8 @@
             if (gen2)
               return head + gen2 + 'んだね。' +
                 (state.verbosity === 0
-                  ? '' : maybeFollowUp(state, entities[0]));
+                  ? '' : contributionTail(state, text, plan.skeleton,
+                                          entities[0]));
             /* 復唱できない骨格でも、安全な実体で内容に触れる。
                好みは部分復唱（夕顔の巻が好き）まで行う。 */
             var ent = plan.entity;
@@ -2950,29 +3175,38 @@
                 /好き/.test(text))
               return head + ent + 'が好きなんだね。' +
                 (state.verbosity === 0
-                  ? '' : maybeFollowUp(state, null));
+                  ? '' : contributionTail(state, text, plan.skeleton, ent));
             if (ent && /(血圧|塩分|腰|肩|目|病院|整体|健康診断|疲れ|痛み)/
                   .test(ent + text))
               return head + ent + 'の話だね。大丈夫？';
             if (ent)
               return head + ent + 'の話だね。' +
                 (state.verbosity === 0
-                  ? '' : maybeFollowUp(state, null));
+                  ? '' : contributionTail(state, text, plan.skeleton, ent));
             return head + 'そうなんだね。' +
               (state.verbosity === 0
                 ? '' : maybeFollowUp(state, currentTopic(state)));
           }
-          case 'empathize':
-            return 'そうなんだ。無理しないでね。';
+          case 'empathize': {
+            var aff = affectOf(text);
+            return (aff.empathy || 'そうなんだ。') +
+              (aff.valence < 0 ? '無理しないでね。' : '');
+          }
           case 'ack':
             acceptGround(state, 'user');
             if (plan.entity && /好き/.test(text))
               return 'へえ、' + plan.entity + 'が好きなんだね。';
             if (plan.entity)
               return pickVariant(state, [
-                'うん、' + plan.entity + 'の話だね。それで？',
+                'うんうん、' + plan.entity + 'だね。それで？',
                 'へえ、' + plan.entity + 'のことだね。',
-                'うんうん、' + plan.entity + 'だね。']);
+                'あ、' + plan.entity + 'だね。うんうん。',
+                'なるほどね、' + plan.entity + 'かあ。']) +
+                contributionTail(state, text, mainSkel, plan.entity);
+            var offer = initiativeOffer(state);
+            if (offer && state.verbosity > 0)
+              return pickVariant(state,
+                ['うんうん。', 'へえ。', 'そっか。']) + offer.text;
             return pickVariant(state, ['うん、聞いてるよ。', 'うんうん。',
                                        'そっか。', 'へえ。',
                                        'うん、それで？']);
@@ -3087,6 +3321,12 @@
            likeCategory: likeCategory,
            likeContextCategory: likeContextCategory,
            likeQuestionCategory: likeQuestionCategory,
+           contribution: { affectOf: affectOf,
+             specificQuestion: specificQuestion,
+             meaningLink: meaningLink,
+             selfDisclosure: selfDisclosure,
+             initiativeOffer: initiativeOffer,
+             SELF_CARDS: SELF_CARDS },
            topicStack: { push: pushTopic, pop: popTopic,
                          current: currentTopic,
                          returnTarget: topicReturnTarget,
