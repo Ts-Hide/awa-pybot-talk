@@ -169,4 +169,38 @@ var old = F.deserialize(JSON.stringify({ working: { entities: [],
 eq(old.topicStack.length, 1, 'legacy lastTopic migrated to stack');
 eq(old.topicStack[0].topic, '源氏物語', 'migrated topic');
 
+/* --- ISSUES.md 2026-12-30 夜: 想起・主語・訂正・行為質問 --- */
+var c8 = F.createController();
+c8.greeting();
+c8.userTurn('咲琴と申します');
+c8.userTurn('源氏物語の話をいたしましょうか');
+c8.userTurn('源氏物語では、夕顔の巻が好きです');
+eq(c8.state().profile.likes[0], '夕顔の巻', 'likes without particle contamination');
+c8.userTurn('夕顔とは、光源氏が愛した儚い女性のことです');
+r = c8.userTurn('夕顔って覚えていますか？');
+eq(r.plan.kind, 'recall-fact', 'remember-question recalls fact, not memorize request');
+ok(r.text.indexOf('光源氏') >= 0, 'recall answer contains definition');
+r = c8.userTurn('私の名前、覚えてる？');
+eq(r.plan.kind, 'recall-name', 'name recall question');
+ok(r.text.indexOf('咲琴') >= 0, 'name recall answers partner name');
+r = c8.userTurn('私の好きな巻は何でしたか？');
+eq(r.plan.kind, 'partner-like-answer', 'partner-subject like question');
+ok(r.text.indexOf('夕顔の巻') >= 0, 'partner like answer from likes');
+c8.userTurn('昨日は近くの川沿いを散歩しました');
+r = c8.userTurn('違うのです、昨日は川沿いではなく、神社の庭を散歩しました');
+eq(r.plan.kind, 'accept-correction', 'proposition correction accepted');
+r = c8.userTurn('昨日はどこを散歩しましたか？');
+ok(r.text.indexOf('神社の庭') >= 0 && r.text.indexOf('川沿い') < 0,
+   'corrected ground is recalled, old value superseded: ' + r.text);
+r = c8.userTurn('コーヒーはいかがでしょうか？');
+eq(r.plan.kind, 'offer-question-accept', 'offer question accepted');
+r = c8.userTurn('これで遊んで良いですか？');
+eq(r.plan.kind, 'permission-yes', 'permission question granted');
+r = c8.userTurn('覚えておいてね');
+eq(r.plan.kind, 'request-memorize', 'memorize request still a request');
+eq(S.analyze('今度お茶でもどうですか')[0].act, 'invitation',
+   'skeleton invitation surface form');
+eq(S.analyze('明日写真を見せてあげるね')[0].act, 'promise',
+   'skeleton promise surface form');
+
 console.log('foundation.test.js: ' + n + ' assertions passed');

@@ -618,6 +618,13 @@
         (skel.polite || body.indexOf('一緒に') >= 0 || isQ)) skel.act = 'invitation';
     if (form.act) skel.act = form.act;
     if (/約束を守る/.test(body)) skel.act = 'promise';
+    /* 誘い・約束の表層形（ISSUES 課題10）:
+       「今度お茶でもどうですか」は状態質問ではなく誘い、
+       「明日写真を見せてあげるね」は主張ではなく約束。 */
+    if (/(でも|一緒に|今度.*)どうですか$/.test(body) ||
+        /いかがでしょうか$/.test(body))
+      skel.act = 'invitation';
+    if (/てあげる(ね|よ)$/.test(body) && !isQ) skel.act = 'promise';
     if (skel.modality === 'potentialOrPassive') {
       /* ichidan potential/passive share a surface: agent-に with
          a topic and no を reads passive, otherwise potential */

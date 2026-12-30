@@ -544,7 +544,8 @@
       acts.push({ type: 'repair-request', text: text });
       return acts;
     }
-    var corr = text.match(/^(?:違う|ちがう|そうじゃなくて)[、\s]*(.+)$/);
+    var corr = text.match(/^(?:違う|ちがう)(?:のです|んです|です|だ)?[、\s]*(.+)$/) ||
+               text.match(/^そうじゃなくて[、\s]*(.+)$/);
     if (corr && !answerFirst) {
       var inner = Skeleton.analyze(corr[1]);
       acts.push({ type: 'correction', text: text, inner: inner,
@@ -801,6 +802,42 @@
         } else if (correction.name) {
           corrected = { target: 'name', after: correction.name };
           state.profile.userName = correction.name;
+        } else if (correction.inner && correction.inner[0] &&
+                   correction.inner[0].predicate &&
+                   correction.inner[0].predicate.frame !== 'unknown') {
+          /* 命題の訂正: 述語フレームと時間修飾が一致する共通基盤項目を
+             supersede し、訂正後の命題を積む（ISSUES 課題4）。
+             一致条件は両方必須（無関係な命題を消さないため）。 */
+          var cs = clone(correction.inner[0]);
+          /* 「川沿いではなく、神社の庭を」: 否定された旧値が place と
+             ARG1 先頭に残るので落とす（想起で旧値を答えないため） */
+          if (cs.roles.ARG1 && cs.roles.ARG1.text)
+            cs.roles.ARG1.text = cs.roles.ARG1.text.replace(/^はなく/, '');
+          if (/ではなく|じゃなくて/.test(text) && cs.modifiers)
+            delete cs.modifiers.place;
+          var cTime = cs.modifiers && cs.modifiers.time
+            ? cs.modifiers.time.text : null;
+          var replaced = 0;
+          state.commonGround.forEach(function (g) {
+            if (g.superseded || !g.skeleton || !g.skeleton.predicate) return;
+            var gTime = g.skeleton.modifiers && g.skeleton.modifiers.time
+              ? g.skeleton.modifiers.time.text : null;
+            if (g.skeleton.predicate.frame === cs.predicate.frame &&
+                cTime && gTime === cTime) {
+              g.superseded = true; replaced++;
+            }
+          });
+          if (replaced) {
+            var cItem = present(state, text.replace(/^[^、]+、/, ''),
+                                'user', cs);
+            state.ungrounded = state.ungrounded.filter(function (u) {
+              return u !== cItem;
+            });
+            state.commonGround.push(cItem);
+            corrected = { target: 'ground',
+                          after: Skeleton.generate(cs) || text };
+            effects.push({ type: 'ground-corrected', replaced: replaced });
+          }
         }
         if (corrected) effects.push({ type: 'corrected', target: corrected.target,
                                       after: corrected.after });
@@ -821,9 +858,12 @@
       }
       skeletons.forEach(function (s) {
         if (s.predicate && s.predicate.frame === 'like' && s.roles.ARG1 &&
-            s.roles.ARG1.text && s.polarity !== 'negative' &&
-            state.profile.likes.indexOf(s.roles.ARG1.text) < 0)
-          state.profile.likes.push(s.roles.ARG1.text);
+            s.roles.ARG1.text && s.polarity !== 'negative') {
+          /* 主題助詞の混入（「は夕顔の巻」）を記憶に定着させない */
+          var like = s.roles.ARG1.text.replace(/^[はがもを]+/, '').trim();
+          if (like && state.profile.likes.indexOf(like) < 0)
+            state.profile.likes.push(like);
+        }
       });
 
       /* --- 命題の提示（共通基盤へ積む準備） --- */
@@ -915,6 +955,15 @@
         var live = state.commonGround.filter(function (g) { return !g.superseded; });
         for (var gi = 0; gi < live.length - learnedCfg.groundCap; gi++)
           live[gi].superseded = true;
+        /* superseded の剪定（ISSUES 課題7）: 直近 groundCap 件だけ残す。
+           live は不変なので想起・要約の材料は減らない。 */
+        var dead = state.commonGround.filter(function (g) { return g.superseded; });
+        if (dead.length > learnedCfg.groundCap) {
+          var drop = dead.slice(0, dead.length - learnedCfg.groundCap);
+          state.commonGround = state.commonGround.filter(function (g) {
+            return drop.indexOf(g) < 0;
+          });
+        }
       }
       onSave(state);
 
@@ -1097,6 +1146,41 @@
           return { kind: 'offer-accept',
                    commitment: { kind: 'offer', by: 'user', text: text } };
 
+        /* 想起質問（ISSUES 課題2）: 「覚えていますか」は依頼ではなく
+           記憶への質問。capability の /覚えて/ より先に処理する。
+           依頼形「覚えておいて」は対象外。 */
+        if (/覚えて(いますか|ますか|いる[？?]|る[？?]|います[？?])/.test(text) ||
+            /覚えて(いますか|ますか)/.test(text)) {
+          if (/名前/.test(text))
+            return { kind: 'recall-name' };
+          var factWord = Object.keys(state.facts).filter(function (w) {
+            return text.indexOf(w) >= 0;
+          })[0];
+          if (factWord) return { kind: 'recall-fact', word: factWord };
+          var gHit = entities.map(function (e) {
+            return findGround(state, { entity: e });
+          }).filter(Boolean)[0];
+          if (gHit) return { kind: 'recall-answer', ground: gHit,
+                             entity: entities[0] };
+          return { kind: 'recall-unknown' };
+        }
+
+        /* 相手の好みへの質問（ISSUES 課題3）: 主語が相手なら
+           ピコの好みではなく覚えた likes から答える */
+        if (/(私|わたし|僕|ぼく)の好きな|私が好きなのは|わたしが好きなのは/.test(text) &&
+            types.indexOf('question') >= 0)
+          return { kind: 'partner-like-answer' };
+
+        /* 行為として答えられる質問（ISSUES 課題1）:
+           申し出質問→受諾、許可質問→許可。手がかりで限定する。 */
+        if (types.indexOf('question') >= 0 &&
+            (/いかがでしょうか|いかがですか/.test(text) &&
+             /コーヒー|お茶|紅茶|ジュース|飲み物|ケーキ|お菓子|どうぞ/.test(text) ||
+             /(飲み|食べ|召し上がり)ますか/.test(text)))
+          return { kind: 'offer-question-accept' };
+        if (/ても(いい|良い|よい)ですか|[てで](いい|良い|よい)ですか|てもかまいませんか/.test(text))
+          return { kind: 'permission-yes' };
+
         /* 一般依頼（capability 表→辞退） */
         if (types.indexOf('request') >= 0 ||
             CAPABILITY.some(function (c) { return c.match.test(text); })) {
@@ -1118,9 +1202,12 @@
                        options: ['自分で作る', 'お店'],
                        text: thing + 'は自分で作る派？お店派？' } };
           }
-          if (/名前/.test(text))
+          if (/名前/.test(text) && !/私の名前|わたしの名前/.test(text))
             return { kind: 'name-answer' };
-          if (/好き/.test(text))
+          if (/私の名前|わたしの名前/.test(text))
+            return { kind: 'recall-name' };
+          if (/好き/.test(text) &&
+              !/(私|わたし|僕|ぼく)(の|が|も)好き|私も好き/.test(text))
             return { kind: 'like-answer' };
           /* learned policy: answer from accumulated state material
              (facts / common ground / mentioned entities) before
@@ -1401,7 +1488,28 @@
             }).join('。それから、') + '。そんな話をしてたよ。';
           }
           case 'recall-fact':
-            return '「' + plan.word + '」は「' + state.facts[plan.word] + '」だよ。';
+            return 'うん、覚えてるよ。「' + plan.word + '」は「' +
+              state.facts[plan.word] + '」だよ。';
+          case 'recall-name':
+            return state.profile.userName
+              ? 'うん、覚えてるよ。' + state.profile.userName + 'さんだね。'
+              : 'ごめん、まだ聞いてなかった。あなたの名前を教えて？';
+          case 'recall-unknown':
+            return 'うーん、それは覚えてないなあ。もう一度教えてくれる？';
+          case 'partner-like-answer': {
+            var likes = state.profile.likes.map(function (l) {
+              return l.replace(/^[はがもを]+/, '');
+            }).filter(Boolean);
+            return likes.length
+              ? 'うん、覚えてるよ。' + (nm ? nm + 'さんは' : '') +
+                likes.join('と') + 'が好きなんだよね。'
+              : 'まだ聞いてなかったなあ。何が好き？';
+          }
+          case 'offer-question-accept':
+            bump({ mood: 3 });
+            return 'ありがとう、いただくね。うれしいなあ。';
+          case 'permission-yes':
+            return 'うん、いいよ。どうぞ。';
           case 'learn-ask':
             return '「' + plan.word + '」は知らないなあ。教えてくれる？';
           case 'invitation-accept':
@@ -1480,7 +1588,11 @@
           case 'receive-assert': {
             acceptGround(state, 'pico');
             var gen2 = plan.skeleton ? Skeleton.generate(plan.skeleton) : '';
-            var head = plan.topicShift ? '話は変わるけど、' : 'なるほど、';
+            /* 転換の言い回しは明示マーカーがある時だけ（ISSUES 課題6）。
+               信号自体は effects に記録として残る。 */
+            var head = plan.topicShift &&
+              /ところで|話は変わる|別の話|そういえば/.test(text)
+              ? '話は変わるけど、' : 'なるほど、';
             return head + (gen2 ? gen2 + 'んだね。' : 'そうなんだね。') +
               (state.verbosity === 0 ? '' : 'もっと聞かせて？');
           }
