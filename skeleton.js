@@ -704,6 +704,29 @@
       var clauses = splitClauses(sent);
       clauses.forEach(function (cl, i) {
         var sk = analyzeOne(cl, opts);
+        /* 未知節の救済（構造修正）: 節全体が未知でも、接続表現で
+           割った部分節に既知述語があればそちらを骨格として残す。
+           コーパス違反「未知述語は節全体が未知」への対応。 */
+        if (sk.needsRepair && cl.length >= 8) {
+          var parts = cl.split(/(?<=けど|けれど|ので|から|のに|ながら|たり|て|で|、)/)
+            .map(function (x) { return x.replace(/^、/, '').trim(); })
+            .filter(function (x) { return x.length >= 3; });
+          var rescued = [];
+          parts.forEach(function (part) {
+            var sub = analyzeOne(part, opts);
+            if (!sub.needsRepair && sub.predicate.frame !== 'unknown')
+              rescued.push(sub);
+          });
+          if (rescued.length) {
+            rescued.forEach(function (sub, j) {
+              sub.clauseIndex = i; sub.clauseCount = clauses.length;
+              sub.clauseRelation = j < rescued.length - 1 ? 'sequence' : 'main';
+              sub.rescuedFromUnknown = true;
+              out.push(sub);
+            });
+            return;
+          }
+        }
         if (clauses.length > 1) {
           sk.clauseIndex = i;
           sk.clauseCount = clauses.length;

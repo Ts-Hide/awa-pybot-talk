@@ -85,7 +85,7 @@ function loadDBDC() {
 
 function breakdownEval(dialogues) {
   const signals = ['needsRepair', 'unansweredQuestion', 'lowConfidence',
-    'repetition', 'anySignal'];
+    'repetition', 'topicDiscontinuity', 'anySignal'];
   const conf = {}; // signal -> {tp,fp,fn,tn} for gold X-majority and TX-majority
   signals.forEach(s => { conf[s] = { X: [0,0,0,0], TX: [0,0,0,0] }; });
   const labelDist = { O: 0, T: 0, X: 0 };
@@ -120,7 +120,23 @@ function breakdownEval(dialogues) {
             (v.verdict === 'mismatch' || v.verdict === 'unaddressed');
         }
       }
-      sig.anySignal = signals.slice(0, 4).some(s => sig[s]);
+      /* topic continuity (semantic signal): system assert with entities
+         sharing nothing with previous user utterance = possible drift */
+      sig.topicDiscontinuity = false;
+      if (prevUser) {
+        const ents = sk => sk.flatMap(x => ['ARG0','ARG1','ARG2']
+          .map(r => x.roles && x.roles[r]).filter(v => v && v.text && !v.zero)
+          .map(v => v.text));
+        const sysEnts = ents(skels).filter(e =>
+          !['私','あなた','ぼく','僕'].includes(e));
+        const userEnts = ents(Skeleton.analyze(prevUser.text));
+        const mainAct = skels[0] && skels[0].act;
+        sig.topicDiscontinuity = mainAct === 'assert' &&
+          sysEnts.length > 0 && userEnts.length > 0 &&
+          !sysEnts.some(e => userEnts.includes(e) ||
+            prevUser.text.includes(e));
+      }
+      sig.anySignal = signals.slice(0, 5).some(s => sig[s]);
       for (const s of signals) {
         const c = conf[s];
         c.X[sig[s] ? (goldX ? 0 : 1) : (goldX ? 2 : 3)]++;

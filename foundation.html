@@ -120,10 +120,10 @@
   var saved = null;
   try { saved = localStorage.getItem(KEY); } catch (e) {}
   var controller = window.PicoFoundation.createController({
-    /* learned state validated on JDD + RealPersonaChat holdout
-       (IMPROVEMENT_LOOP.md / RESPONSE_TEACHERS.md) */
-    learned: { intake: { nameStrict: true },
-               policy: { answerFromGround: true } },
+    /* preset learned info is baked into foundation.js PRESET_LEARNED
+       (validated on JDD + RealPersonaChat holdout; see
+       IMPROVEMENT_LOOP.md / RESPONSE_TEACHERS.md). No override here:
+       the page ships improved out of the box. */
     state: saved ? window.PicoFoundation.deserialize(saved) : undefined,
     onSave: function (state) {
       try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}

@@ -45,7 +45,7 @@ function split() {
 const PLAN_CATEGORY = {
   'accept-answer': 'ack', 'accept-detail': 'ack', 'accept-declined': 'ack',
   'confirm-accepted': 'ack', 'confirm-released': 'ack', 'ack': 'ack',
-  'echo-assert': 'assert', 'empathize': 'emotion', 'summary': 'assert',
+  'echo-assert': 'assert', 'receive-assert': 'assert', 'empathize': 'emotion', 'summary': 'assert',
   'recall-reference': 'assert', 'recall-fact': 'assert', 'know-answer': 'assert',
   'like-answer': 'assert', 'name-answer': 'assert', 'explain': 'assert',
   'recall-answer': 'assert',

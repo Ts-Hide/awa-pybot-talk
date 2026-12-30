@@ -300,6 +300,37 @@
        policy:{confirmThreshold, answerFromGround, followUpAfterAssert},
        lexicon:{nouns:{word:class}, predicates:[{lemma,frame,forms}]} }
      See IMPROVEMENT_LOOP.md. Absent learned = original behaviour. */
+  /* Preset learned information (track B): improvements validated by the
+     improvement loop on JDD holdout and transferred to RealPersonaChat
+     (IMPROVEMENT_LOOP.md / RESPONSE_TEACHERS.md). teachStrict and
+     confirmThreshold=0.5 were adopted by the improvement loop after
+     the structural receive-assert plan made them viable (holdout
+     coverage 34.7->36.1%, unmarked facts 35->0). Tradeoff: unmarked
+     definitions in direct chat are received as assertions, not
+     learned; marked definitions (〜とは) still teach. Provenance:
+     learned-state.json v1 + loop delta 2026-12-30 + groundCap.
+     opts.learned overrides/merges over this preset; pass
+     opts.learned=false for original behaviour (tests/baselines). */
+  var PRESET_LEARNED = {
+    version: 2,
+    intake: { nameStrict: true, teachStrict: true },
+    policy: { answerFromGround: true, confirmThreshold: 0.5 },
+    groundCap: 30,
+    lexicon: { nouns: {}, predicates: [] },
+  };
+  function mergeLearned(override) {
+    if (override === false) return {};
+    var base = clone(PRESET_LEARNED);
+    if (!override) return base;
+    ['intake', 'policy'].forEach(function (k) {
+      Object.keys(override[k] || {}).forEach(function (key) {
+        base[k][key] = override[k][key];
+      });
+    });
+    if (override.groundCap != null) base.groundCap = override.groundCap;
+    if (override.lexicon) base.lexicon = override.lexicon;
+    return base;
+  }
   var appliedLexicon = {};
   function applyLearnedLexicon(learned) {
     var lx = (learned && learned.lexicon) || {};
@@ -318,7 +349,7 @@
     opts = opts || {};
     var state = opts.state || createState();
     var onSave = opts.onSave || function () {};
-    var learnedCfg = opts.learned || {};
+    var learnedCfg = mergeLearned(opts.learned);
     var intake = learnedCfg.intake || {};
     var policyCfg = learnedCfg.policy || {};
     applyLearnedLexicon(learnedCfg);
@@ -432,6 +463,25 @@
       if (mainSkel && ['assert', 'teach', 'emotion'].indexOf(mainSkel.act) >= 0 &&
           !correction)
         present(state, text, 'user', mainSkel);
+
+      /* 話題継続性信号（意味水準）: 直近履歴・話題と実体の重なり。
+         重なり無しの主張は話題転換として記録し、受け止め方を変える。 */
+      var topicShift = false;
+      if (mainSkel && ['assert', 'teach'].indexOf(mainSkel.act) >= 0 &&
+          entities.length && state.history.length >= 4 && state.turn >= 3) {
+        var recentEnts = [];
+        state.history.slice(-4).forEach(function (h) {
+          (h.entities || []).forEach(function (e) {
+            if (recentEnts.indexOf(e) < 0) recentEnts.push(e);
+          });
+        });
+        if (state.working.lastTopic) recentEnts.push(state.working.lastTopic);
+        topicShift = !entities.some(function (e) {
+          return recentEnts.indexOf(e) >= 0;
+        });
+        if (topicShift) effects.push({ type: 'topic-shift',
+                                       entities: entities.slice() });
+      }
 
       /* --- Policy: plan 決定 --- */
       var plan = decide();
@@ -652,18 +702,58 @@
              (facts / common ground / mentioned entities) before
              falling back. Activation is data (policy.answerFromGround). */
           if (policyCfg.answerFromGround) {
-            for (var qi = 0; qi < entities.length; qi++) {
-              var qe = entities[qi];
+            /* 材料: facts / 共通基盤 / 好み / 話題 / 言及実体。
+               疑問詞（何・どこ・いつ・誰・なぜ）で引くスロットを変える。 */
+            var wh = /どこ/.test(text) ? 'place'
+              : /いつ/.test(text) ? 'time'
+              : /誰|だれ/.test(text) ? 'person'
+              : /なぜ|どうして/.test(text) ? 'reason' : 'what';
+            var keys = entities.slice();
+            Object.keys(state.facts).forEach(function (w) {
+              if (text.indexOf(w) >= 0 && keys.indexOf(w) < 0) keys.push(w);
+            });
+            state.profile.likes.forEach(function (w) {
+              if (text.indexOf(w) >= 0 && keys.indexOf(w) < 0) keys.push(w);
+            });
+            if (state.working.lastTopic &&
+                keys.indexOf(state.working.lastTopic) < 0)
+              keys.push(state.working.lastTopic);
+            for (var qi = 0; qi < keys.length; qi++) {
+              var qe = keys[qi];
+              if (['私', 'あなた', 'ぼく', '僕'].indexOf(qe) >= 0) continue;
               if (state.facts[qe])
                 return { kind: 'recall-answer', entity: qe,
                          fact: state.facts[qe] };
               var qg = findGround(state, { entity: qe });
-              if (qg) return { kind: 'recall-answer', entity: qe,
-                               ground: qg };
-              if (state.working.entities.indexOf(qe) >= 0 &&
-                  ['私', 'あなた', 'ぼく', '僕'].indexOf(qe) < 0)
+              if (qg) {
+                var slot = null, sk0 = qg.skeleton;
+                if (sk0) {
+                  if (wh === 'place' && sk0.modifiers.place)
+                    slot = sk0.modifiers.place.text;
+                  else if (wh === 'time' && sk0.modifiers.time)
+                    slot = sk0.modifiers.time.text;
+                  else if (wh === 'reason' && sk0.modifiers.reason)
+                    slot = sk0.modifiers.reason.text;
+                  else if (wh === 'person' && sk0.roles.ARG0 &&
+                           !sk0.roles.ARG0.zero)
+                    slot = sk0.roles.ARG0.text;
+                  else if (sk0.roles.ARG1 && !sk0.roles.ARG1.zero &&
+                           sk0.roles.ARG1.text !== qe)
+                    slot = sk0.roles.ARG1.text;
+                }
+                return { kind: 'recall-answer', entity: qe,
+                         ground: qg, slot: slot, wh: wh };
+              }
+              if (state.profile.likes.indexOf(qe) >= 0)
+                return { kind: 'recall-answer', entity: qe,
+                         fact: '好きなもの' };
+              if (state.working.entities.indexOf(qe) >= 0)
                 return { kind: 'recall-answer', entity: qe };
             }
+            /* 自分（ピコ）についての質問はプリセット自己知識で答える */
+            if (/あなた|ピコ|ぼく/.test(text) &&
+                /好き|名前|何者|できる/.test(text))
+              return { kind: /好き/.test(text) ? 'like-answer' : 'name-answer' };
           }
           return { kind: 'question-fallback' };
         }
@@ -733,6 +823,13 @@
                        meta: { auto: true } } };
           return { kind: 'echo-assert', skeleton: mainSkel };
         }
+        /* 汎用受け止め（構造修正）: 教示actの主張・中確信度主張を
+           fallback に落とさず、主張として受け止める。これにより
+           teachStrict / confirmThreshold 低下が採用可能になった。 */
+        if (mainSkel && ['assert', 'teach'].indexOf(mainSkel.act) >= 0 &&
+            !mainSkel.needsRepair)
+          return { kind: 'receive-assert', skeleton: mainSkel,
+                   topicShift: topicShift, entity: entities[0] || null };
         if (types.indexOf('emotion') >= 0) return { kind: 'empathize' };
         if (types.indexOf('ack') >= 0 || types.indexOf('fragment') >= 0)
           return { kind: 'ack' };
@@ -904,6 +1001,8 @@
           case 'recall-answer':
             if (plan.fact)
               return plan.entity + 'は、' + plan.fact + 'だよ。';
+            if (plan.slot)
+              return plan.slot + 'だよ。前に話してたね。';
             if (plan.ground)
               return '前に「' + plan.ground.text + '」って話してたね。';
             return plan.entity + 'のこと、さっき話してたね。';
@@ -922,6 +1021,13 @@
             acceptGround(state, 'pico');
             return gen + 'んだね。' +
               (style.distress || state.verbosity === 0 ? '' : 'もっと聞かせて？');
+          }
+          case 'receive-assert': {
+            acceptGround(state, 'pico');
+            var gen2 = plan.skeleton ? Skeleton.generate(plan.skeleton) : '';
+            var head = plan.topicShift ? '話は変わるけど、' : 'なるほど、';
+            return head + (gen2 ? gen2 + 'んだね。' : 'そうなんだね。') +
+              (state.verbosity === 0 ? '' : 'もっと聞かせて？');
           }
           case 'empathize':
             return 'そうなんだ。無理しないでね。';
@@ -1000,6 +1106,7 @@
   }
 
   return { createController: createController, createState: createState,
+           PRESET_LEARNED: PRESET_LEARNED,
            deserialize: deserialize, validateAnswer: validateAnswer,
            queries: { recentGround: recentGround, findGround: findGround,
                       groundSummary: groundSummary,

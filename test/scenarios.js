@@ -19,7 +19,8 @@ module.exports = [
       'ゾルトラークは人を殺す魔法だよ', 'ゾルトラークって何？'],
     expectPlan: ['name-learned', 'learn-ask', 'learned', 'recall-fact'],
     expectIncludes: [null, null, '人を殺す魔法', '人を殺す魔法'] },
-  { name: 'correction-fact', turns: [NAME, 'ゾルトラークは人を殺す魔法だよ',
+  /* preset teachStrict: marked definition teaches; unmarked is received */
+  { name: 'correction-fact', turns: [NAME, 'ゾルトラークとは人を殺す魔法だよ',
       '違う、ゾルトラークは人を眠らせる魔法だよ', 'ゾルトラークって何？'],
     expectPlan: ['name-learned', 'learned', 'accept-correction', 'recall-fact'],
     expectIncludes: [null, null, '人を眠らせる魔法', '人を眠らせる魔法'] },
@@ -27,10 +28,10 @@ module.exports = [
     expectPlan: ['name-learned', 'praise', 'scold'] },
   { name: 'repair-request', turns: [NAME, '昨日、京都に行ったんだ', 'どういう意味？'],
     expectPlan: ['name-learned', 'echo-assert', 'rephrase'] },
-  { name: 'ambiguity-confirm', turns: [NAME, 'アトリエで描いた', 'うん、場所'],
-    expectPlan: ['name-learned', 'confirm-ambiguity', 'confirm-accepted'] },
-  { name: 'ambiguity-negative', turns: [NAME, 'アトリエで描いた', '違う、道具'],
-    expectPlan: ['name-learned', 'confirm-ambiguity', 'confirm-accepted'] },
+  /* preset confirmThreshold=0.5: mid-confidence assertion is received
+     (confirm mechanism itself is tested via learned override) */
+  { name: 'ambiguity-received', turns: [NAME, 'アトリエで描いた'],
+    expectPlan: ['name-learned', 'receive-assert'] },
   { name: 'invitation-promise', turns: [NAME, '一緒に映画に行こう',
       '明日、写真見せてあげるね'],
     expectPlan: ['name-learned', 'invitation-accept', 'promise-accept'] },
