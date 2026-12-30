@@ -295,10 +295,33 @@
                      stage: plan.kind === 'topic-answer' ? 'detail' : null } };
   }
 
+  /* Learned state (improvement loop): improvements as DATA, not code.
+     opts.learned = { intake:{teachStrict,nameStrict}, groundCap,
+       policy:{confirmThreshold, answerFromGround, followUpAfterAssert},
+       lexicon:{nouns:{word:class}, predicates:[{lemma,frame,forms}]} }
+     See IMPROVEMENT_LOOP.md. Absent learned = original behaviour. */
+  var appliedLexicon = {};
+  function applyLearnedLexicon(learned) {
+    var lx = (learned && learned.lexicon) || {};
+    Object.keys(lx.nouns || {}).forEach(function (w) {
+      Skeleton.learnWordClass(w, lx.nouns[w]);
+    });
+    (lx.predicates || []).forEach(function (p) {
+      if (appliedLexicon[p.lemma]) return;
+      appliedLexicon[p.lemma] = true;
+      Skeleton.registerFrame({ lemma: p.lemma, frame: p.frame || 'learned',
+        forms: p.forms || [p.lemma] });
+    });
+  }
+
   function createController(opts) {
     opts = opts || {};
     var state = opts.state || createState();
     var onSave = opts.onSave || function () {};
+    var learnedCfg = opts.learned || {};
+    var intake = learnedCfg.intake || {};
+    var policyCfg = learnedCfg.policy || {};
+    applyLearnedLexicon(learnedCfg);
 
     function bump(d) {
       Object.keys(d).forEach(function (k) {
@@ -355,6 +378,18 @@
       /* --- プロフィール・教示・訂正の取り込み --- */
       var name = extractName(text, skeletons);
       var def = definitionOf(text, skeletons);
+      /* learned intake conditions (state update, not code change):
+         strict teach = explicit definition marker or a pending
+         definition obligation; strict name = explicit name marker
+         or a pending name obligation. */
+      if (def && intake.teachStrict &&
+          !/とは|って|というのは|教えて/.test(text) &&
+          !(pending && pending.expects === 'definition'))
+        def = null;
+      if (name && intake.nameStrict &&
+          !/名前は|呼んで/.test(text) &&
+          !(pending && pending.expects === 'name'))
+        name = null;
       var correction = acts.filter(function (a) { return a.type === 'correction'; })[0];
       var learned = null, corrected = null;
       if (correction) {
@@ -444,6 +479,12 @@
       state.history.push({ turn: state.turn, speaker: 'pico', text: reply,
                            entities: entitiesOf(ownSkeletons[0]), plan: plan.kind });
       if (state.history.length > 200) state.history.splice(0, state.history.length - 200);
+      /* learned ground cap: compress by superseding oldest propositions */
+      if (learnedCfg.groundCap) {
+        var live = state.commonGround.filter(function (g) { return !g.superseded; });
+        for (var gi = 0; gi < live.length - learnedCfg.groundCap; gi++)
+          live[gi].superseded = true;
+      }
       onSave(state);
 
       return { text: reply, userCards: skeletons, picoCards: ownSkeletons,
@@ -607,6 +648,23 @@
             return { kind: 'name-answer' };
           if (/好き/.test(text))
             return { kind: 'like-answer' };
+          /* learned policy: answer from accumulated state material
+             (facts / common ground / mentioned entities) before
+             falling back. Activation is data (policy.answerFromGround). */
+          if (policyCfg.answerFromGround) {
+            for (var qi = 0; qi < entities.length; qi++) {
+              var qe = entities[qi];
+              if (state.facts[qe])
+                return { kind: 'recall-answer', entity: qe,
+                         fact: state.facts[qe] };
+              var qg = findGround(state, { entity: qe });
+              if (qg) return { kind: 'recall-answer', entity: qe,
+                               ground: qg };
+              if (state.working.entities.indexOf(qe) >= 0 &&
+                  ['私', 'あなた', 'ぼく', '僕'].indexOf(qe) < 0)
+                return { kind: 'recall-answer', entity: qe };
+            }
+          }
           return { kind: 'question-fallback' };
         }
 
@@ -618,7 +676,8 @@
 
         /* 曖昧さ確認（ギャップ4） */
         if (mainSkel && mainSkel.alternatives && mainSkel.alternatives.length &&
-            mainSkel.confidence < 0.65 &&
+            mainSkel.confidence < (policyCfg.confirmThreshold != null
+              ? policyCfg.confirmThreshold : 0.65) &&
             ['assert', 'teach', 'request'].indexOf(mainSkel.act) >= 0 &&
             state.turn - state.working.lastConfirmTurn >= 3 &&
             state.verbosity > 0 &&
@@ -662,8 +721,18 @@
 
         /* 主張の復唱（echo-assert） */
         if (mainSkel && mainSkel.act === 'assert' &&
-            mainSkel.confidence >= 0.65 && state.verbosity > 0)
+            mainSkel.confidence >= 0.65 && state.verbosity > 0) {
+          /* learned policy weight: sometimes ask a follow-up
+             question instead of echoing (deterministic by turn). */
+          var fw = policyCfg.followUpAfterAssert || 0;
+          if (fw > 0 && entities.length &&
+              ((state.turn * 37 + text.length * 11) % 100) < fw * 100)
+            return { kind: 'follow-up-question', entity: entities[0],
+                     question: { expects: 'free',
+                       text: entities[0] + 'はどうだった？',
+                       meta: { auto: true } } };
           return { kind: 'echo-assert', skeleton: mainSkel };
+        }
         if (types.indexOf('emotion') >= 0) return { kind: 'empathize' };
         if (types.indexOf('ack') >= 0 || types.indexOf('fragment') >= 0)
           return { kind: 'ack' };
@@ -832,6 +901,15 @@
             return 'ぼくは言葉を覚えるのが好きだよ。';
           case 'question-fallback':
             return 'うーん、まだ分からないなあ。教えてくれる？';
+          case 'recall-answer':
+            if (plan.fact)
+              return plan.entity + 'は、' + plan.fact + 'だよ。';
+            if (plan.ground)
+              return '前に「' + plan.ground.text + '」って話してたね。';
+            return plan.entity + 'のこと、さっき話してたね。';
+          case 'follow-up-question':
+            acceptGround(state, 'pico');
+            return 'へえ。' + plan.entity + 'はどうだった？';
           case 'contradiction-check':
             return 'あれ、前は「' + plan.conflict.text +
               '」って言ってた気がするけど、変わったの？';
