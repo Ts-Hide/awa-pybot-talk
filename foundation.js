@@ -186,6 +186,7 @@
   }
   function cleanDefinitionWord(word) {
     return String(word || '').trim()
+      .replace(/^(話を戻すと|さっきの話だけど|ところで|さて)[、\s]*/, '')
       .replace(/^(あの|えっと|あ|ねえ)[、\s]*/, '')
       .replace(/[。！？!?…]+$/, '').trim();
   }
@@ -473,6 +474,14 @@
   var TOPIC_RETURN = /(話を戻|話に戻|さっきの話|前の話|元の話|もとの話|話は戻)/;
   function topicReturnTarget(state, text) {
     if (!TOPIC_RETURN.test(text)) return undefined;
+    /* 「話を戻すと、<実質内容>」は戻り宣言＋本題。本題を飲み込んで
+       topic-return だけにしない（知識教師ラリーで想起・定義が
+       15回消えた）。純粋な戻り発話だけをここで扱い、内容付きは
+       通常経路で処理する。 */
+    var prefixed = text.match(
+      /^(?:話を戻すと|さっきの話だけど|前の話だけど|元の話に戻ると)[、,]\s*(.+)$/);
+    if (prefixed && prefixed[1].replace(/[。．.!！?？\s]/g, '').length >= 4)
+      return undefined;
     var named = text.match(/(?:^|[、。\s])([^\s、。！？!?]+?)の話に戻/) ||
                 text.match(/(?:^|[、。\s])([^\s、。！？!?]+?)に戻(?:ろう|るけど|って|ります)/);
     if (named) {

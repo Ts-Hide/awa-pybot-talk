@@ -427,4 +427,18 @@ ok(r.text.indexOf('タクヤだ') < 0 && r.text.indexOf('お貸しをする') < 
    'summary excludes identity and broken generation: ' + r.text);
 ok(r.text.indexOf('血圧') >= 0, 'summary keeps health content: ' + r.text);
 
+/* 知識教師ラリー: 「話を戻すと、<本題>」は本題を処理する */
+var c25 = F.createController();
+c25.greeting(); c25.userTurn('アオイと申します'); c25.userTurn('山の話をいたしましょうか');
+r = c25.userTurn('話を戻すと、高山植物とは、高い山にだけ咲く植物のことです');
+ok(r.plan.kind !== 'topic-return' && r.plan.kind !== 'topic-return-none',
+   'return prefix with content processes content: ' + r.plan.kind);
+eq(c25.view().facts['高山植物'], '高い山にだけ咲く植物のこと',
+   'definition after return prefix learned with clean key');
+r = c25.userTurn('話を戻すと、覚えていますか。高山植物とは何ですか');
+eq(r.plan.kind, 'recall-fact', 'recall after return prefix');
+r = c25.userTurn('話を戻すと');
+ok(r.plan.kind === 'topic-return' || r.plan.kind === 'topic-return-none',
+   'bare return still topic return: ' + r.plan.kind);
+
 console.log('foundation.test.js: ' + n + ' assertions passed');
