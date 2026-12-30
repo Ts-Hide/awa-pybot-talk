@@ -4,9 +4,9 @@
    raising/teaching loop: praise, scolding, teaching facts, growth.
    UMD: works in browser (window.Pico) and Node (module.exports). */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.Pico = factory();
-})(typeof self !== 'undefined' ? self : this, function () {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./parser.js'));
+  else root.Pico = factory(root.PicoParser);
+})(typeof self !== 'undefined' ? self : this, function (Parser) {
   'use strict';
 
   var STAGES = [
@@ -19,8 +19,9 @@
   function clamp(v) { return Math.max(0, Math.min(100, Math.round(v))); }
   function pick(a, rnd) { return a[Math.floor((rnd || Math.random)() * a.length)]; }
   function clean(s) {
-    // normalize half/full-width spaces (incl. U+3000) and repeated whitespace away
-    return String(s || '').replace(/[\s　]+/g, '').replace(/[。．.!！?？]+$/, '');
+    // punctuation/bracket-aware parse: intent matching runs on the main
+    // clause (bracket contents kept, punctuation/whitespace stripped)
+    return Parser.parse(s).mainClause;
   }
 
   function defaultState() {
@@ -147,7 +148,8 @@
 
     function reply(raw) {
       var text = String(raw || '').trim();
-      var t = clean(text);
+      var parsed = Parser.parse(text);
+      var t = parsed.mainClause;
       if (!t) return decorate('ん？何か言った？聞き取れなかったみたい。');
       var beforeStage = stage().name;
       state.turns++;
@@ -162,7 +164,7 @@
         state.pending = null;
         // accept "〜だよ" / plain answer as the definition
         var val = t.replace(/^(それは|あれは)/, '').replace(/(だよ|です|だ|のこと)$/, '');
-        if (val && val.length <= 60 && !/[?？]$/.test(text)) {
+        if (val && val.length <= 60 && !parsed.isQuestion) {
           state.facts[key] = val;
           bump({ mood: 5, curiosity: 6, affection: 3 });
           out = '「' + key + '」は「' + val + '」なんだね。覚えたよ。ありがとう、先生。';
@@ -187,7 +189,7 @@
 
       // --- teaching facts: XはYだよ / XってYのこと ---
       if (!out && (m = t.match(/^(.{1,20}?)(?:って|とは)(.{1,60}?)(?:のこと)?(?:だよ|です|だ)$/)) ||
-          !out && (m = t.match(/^(.{1,20}?)は(.{1,60}?)(?:だよ|です|だ)$/)) && !/(私|わたし|ぼく|僕|俺|あなた|君|今日|明日|昨日|今|それ|これ|あれ)/.test(m[1])) {
+          !out && (m = t.match(/^(.{1,20}?)は(.{1,60}?)(?:だよ|です|だ)$/)) && !/(私|わたし|ぼく|僕|俺|あなた|君|今日|明日|昨日|今|それ|これ|あれ|名前)/.test(m[1])) {
         var fk = m[1].trim(), fv = m[2].trim();
         if (fk && fv && fk !== fv) {
           var known = state.facts[fk];
@@ -208,8 +210,27 @@
           /^(.{1,20}?)と呼んで(?:ね|ください)?$/,
           /(?:私|わたし|ぼく|僕|俺|おれ)の名前は(.{1,20})$/,
         ];
+        // quoted/aside name: 「ヒデキ」だよ / 私は（ヒデキ）です / 名前は、ヒデキ。よろしく！
+        var quotedName = null;
+        var qspans = parsed.quotes.concat(parsed.asides);
+        for (var qi = 0; qi < qspans.length; qi++) {
+          var qtxt = Parser.plainOf(qspans[qi].text);
+          var rest = t.replace(qtxt, '');
+          if (qtxt && qtxt.length <= 12 &&
+              /^(私は|わたしは|ぼくは|僕は|俺は|名前は|私の名前は)?(です|だよ|だ|よろしく|覚えてね?)?$/.test(rest)) {
+            quotedName = qtxt; break;
+          }
+        }
+        var firstPlain = parsed.sentences.length ? parsed.sentences[0].plain : t;
+        var extraPats = [/^名前は(.{1,20})$/, /^(?:私|わたし|ぼく|僕|俺)の名前は(.{1,20})$/];
+        for (var ei = 0; ei < extraPats.length && !quotedName; ei++) {
+          var em = firstPlain.match(extraPats[ei]);
+          if (em) quotedName = em[1].replace(/(です|だよ|だ|よろしく|覚えてね?)$/, '');
+        }
+        if (quotedName) namePats.unshift(new RegExp('^(' + quotedName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')$'));
+        var nameTarget = quotedName || t;
         for (var ni = 0; ni < namePats.length && !out; ni++) {
-          var nm = t.match(namePats[ni]);
+          var nm = nameTarget.match(namePats[ni]) || t.match(namePats[ni]);
           if (!nm) continue;
           var cand = nm[1].replace(/(さん|くん|ちゃん)$/, '');
           // reject non-names: questions, pronouns, sentences with particles/verbs
@@ -302,7 +323,7 @@
         out = 'わあ、よかったね。ぼくまでうれしくなっちゃう。何があったの？';
       }
       if (!out && /(眠い|ねむい)/.test(t)) out = '眠いときは寝るのが一番だよ。ぼくは待ってるからね。';
-      if (!out && /元気/.test(t) && /[?？]|ですか|かい/.test(text + t)) {
+      if (!out && /元気/.test(t) && (parsed.isQuestion || /ですか|かい/.test(t))) {
         out = '元気だよ。気分は' + state.stats.mood + '点くらい。' +
           (state.userName ? state.userName + 'さんは' : 'そっちは') + '元気？';
       }
@@ -360,7 +381,7 @@
       }
 
       // --- question we cannot answer: ask, don't jump topics ---
-      if (!out && /[?？]$/.test(text.trim())) {
+      if (!out && parsed.isQuestion) {
         bump({ curiosity: 3 });
         out = pick([
           'うーん、それはまだ知らないんだ。ぼくに教えてくれる？',
