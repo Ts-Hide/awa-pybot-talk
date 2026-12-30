@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ピコ会話ログ再生 — ステートマシンとともに見る</title>
+<style>
+  :root{--bg:#0a0f1e;--panel:#101830;--line:#2a3a6e;--ink:#e8f0ff;--dim:#8fa3c8;
+    --cyan:#2ee6e6;--green:#39ff7a;--yellow:#ffe94a;--magenta:#ff4ae0;--red:#ff5252}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+    background-image:radial-gradient(rgba(46,230,230,.07) 1px,transparent 1px);
+    background-size:8px 8px}
+  header{padding:10px 14px;border-bottom:2px solid var(--line);
+    display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+  header h1{font-size:17px;margin:0;letter-spacing:.08em}
+  header .sub{color:var(--dim);font-size:12px}
+  header a{color:var(--cyan);font-size:12px}
+  main{max-width:1100px;margin:0 auto;padding:10px;display:grid;
+    grid-template-columns:1fr 300px;gap:10px}
+  @media(max-width:760px){main{grid-template-columns:1fr}}
+  .panel{background:var(--panel);border:2px solid var(--line);
+    border-radius:6px;padding:10px}
+  .panel h2{font-size:13px;margin:12px 0 6px;color:var(--cyan);
+    letter-spacing:.1em}
+  .panel h2:first-child{margin-top:0}
+  /* transport */
+  #transport{max-width:1100px;margin:0 auto;padding:10px 10px 0}
+  #transport .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  button{padding:10px 14px;font-size:15px;border-radius:6px;cursor:pointer;
+    border:2px solid var(--line);background:#16204a;color:var(--ink);
+    min-height:44px;min-width:44px}
+  button:active{transform:translateY(1px)}
+  button[disabled]{opacity:.35}
+  #play{border-color:var(--green);color:var(--green);min-width:64px}
+  select,textarea{border:2px solid var(--line);border-radius:6px;
+    background:#0d1531;color:var(--ink);font-size:14px;padding:8px}
+  #scrub{flex:1;min-width:120px;accent-color:var(--cyan);height:32px}
+  #pos{font-variant-numeric:tabular-nums;color:var(--yellow);
+    font-size:14px;white-space:nowrap}
+  #speed{padding:6px}
+  /* phase diagram */
+  #phases{display:flex;gap:0;align-items:stretch;flex-wrap:wrap;
+    margin:10px 0 2px}
+  .phase{flex:1;min-width:86px;text-align:center;padding:8px 4px;
+    border:2px solid var(--line);border-radius:6px;color:var(--dim);
+    font-size:12px;line-height:1.35;background:rgba(0,0,0,.3);
+    transition:all .25s}
+  .phase b{display:block;font-size:13px}
+  .phase.on{color:#081018;background:var(--cyan);border-color:var(--cyan);
+    box-shadow:0 0 14px rgba(46,230,230,.55)}
+  .phase.done{color:var(--cyan);border-color:var(--cyan)}
+  .arrow{align-self:center;color:var(--dim);padding:0 2px;font-size:14px}
+  /* transcript */
+  #log{max-height:38vh;overflow-y:auto}
+  .turn{padding:6px 8px;border-left:3px solid transparent;border-radius:4px;
+    cursor:pointer;line-height:1.5}
+  .turn:hover{background:rgba(46,230,230,.06)}
+  .turn.cur{border-left-color:var(--yellow);background:rgba(255,233,74,.07)}
+  .turn.future{opacity:.38}
+  .turn .who{font-size:11px;color:var(--dim);margin-right:6px}
+  .turn .pico{color:#b8ffd2}
+  .diff{font-size:11px;border:1px solid var(--yellow);color:var(--yellow);
+    border-radius:8px;padding:0 6px;margin-left:6px;white-space:nowrap}
+  .same{font-size:11px;border:1px solid var(--green);color:var(--green);
+    border-radius:8px;padding:0 6px;margin-left:6px;white-space:nowrap}
+  /* detail */
+  .bubble{display:inline-block;padding:8px 12px;border-radius:10px;
+    border:2px solid var(--line);background:#16204a;line-height:1.5;
+    word-break:break-word}
+  .bubble.pico{background:#0d2a1e;border-color:#1e5e3a}
+  .who2{font-size:11px;color:var(--dim);margin:8px 0 2px}
+  .cards{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
+  .card{border:2px solid;border-radius:6px;padding:6px 8px;font-size:12px;
+    min-width:120px;max-width:240px;background:rgba(0,0,0,.35)}
+  .card .head{font-weight:700;margin-bottom:4px}
+  .card .slot{display:flex;gap:6px;margin:2px 0}
+  .card .role{color:var(--dim);min-width:38px}
+  .card .ghost{border:1px dashed var(--dim);border-radius:4px;
+    padding:0 6px;color:var(--dim)}
+  .chip{border:1px solid currentColor;border-radius:8px;padding:0 5px;
+    font-size:10px}
+  .card .conf{height:5px;background:#222c52;border-radius:3px;margin-top:5px}
+  .card .conf i{display:block;height:100%;border-radius:3px}
+  .votes{font-size:12px;line-height:1.9}
+  .votes .v{border:1px solid var(--line);border-radius:4px;padding:1px 6px;
+    margin-right:4px;white-space:nowrap;display:inline-block}
+  .votes .v b{color:var(--cyan)}
+  .plan{color:var(--yellow);font-size:13px;margin:6px 0 2px}
+  .effects{font-size:11px;color:var(--dim);word-break:break-all;
+    line-height:1.6}
+  .effects .e{border:1px solid var(--line);border-radius:4px;
+    padding:0 5px;margin-right:4px;display:inline-block}
+  .dim{color:var(--dim)} .small{font-size:12px}
+  /* side state */
+  .bar{display:flex;align-items:center;gap:8px;margin:4px 0}
+  .bar span{width:52px;color:var(--dim);font-size:13px}
+  .bar .track{flex:1;height:10px;background:#222c52;border-radius:5px;
+    overflow:hidden}
+  .bar .fill{height:100%;transition:width .4s}
+  .bar b{width:34px;text-align:right}
+  #side ul{margin:4px 0;padding-left:18px;line-height:1.6;font-size:13px}
+  #side .empty{color:var(--dim);font-size:13px}
+  .changed{outline:1px solid var(--yellow);outline-offset:2px;
+    border-radius:4px}
+  /* loader */
+  #loader{max-width:1100px;margin:0 auto;padding:0 10px 16px}
+  #paste{width:100%;min-height:96px;font-family:inherit}
+  #loader .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;
+    margin:6px 0}
+  details summary{cursor:pointer;color:var(--cyan);padding:6px 0}
+</style>
+</head>
+<body>
+<header>
+  <h1>ピコ会話ログ再生</h1>
+  <span class="sub">ログを最初から決定論的に再実行し、ステートマシンの遷移とともに見る</span>
+  <a href="./foundation.html">← 骨格基盤</a>
+  <a href="./judges.html">判定機</a>
+  <a href="./index.html">本体</a>
+</header>
+
+<div id="transport">
+  <div class="row">
+    <select id="logsel" aria-label="ログ選択">
+      <option value="sakikoto">咲琴ラリー v4（25ターン）</option>
+      <option value="rally">ラリー実演（18ターン）</option>
+      <option value="custom">貼り付け／ファイル</option>
+    </select>
+    <button id="toStart" type="button" title="最初へ">⏮</button>
+    <button id="prevTurn" type="button" title="前のターン">◀◀</button>
+    <button id="prev" type="button" title="前のフェーズ">◀</button>
+    <button id="play" type="button">▶ 再生</button>
+    <button id="next" type="button" title="次のフェーズ">▶</button>
+    <button id="nextTurn" type="button" title="次のターン">▶▶</button>
+    <button id="toEnd" type="button" title="最後へ">⏭</button>
+    <select id="speed" aria-label="速度">
+      <option value="1600">ゆっくり</option>
+      <option value="900" selected>ふつう</option>
+      <option value="400">はやい</option>
+    </select>
+    <span id="pos">–</span>
+  </div>
+  <div class="row">
+    <input id="scrub" type="range" min="0" max="0" value="0" step="1"
+      aria-label="ターン位置">
+  </div>
+  <div id="phases" aria-label="ステートマシンのフェーズ"></div>
+  <div class="small dim" id="phaseNote"></div>
+</div>
+
+<main>
+  <section>
+    <div class="panel">
+      <h2>会話ログ（クリックでそのターンへ）</h2>
+      <div id="log"></div>
+    </div>
+    <div class="panel" style="margin-top:10px">
+      <h2>このターンの内部</h2>
+      <div id="detail"></div>
+    </div>
+  </section>
+  <aside class="panel" id="side">
+    <h2>ステータス</h2>
+    <div id="stats"></div>
+    <h2>話題スタック</h2>
+    <div id="topics"></div>
+    <h2>義務（自分の質問への責任）</h2>
+    <div id="obligations"></div>
+    <h2>共通基盤</h2>
+    <div id="ground"></div>
+    <h2>約束</h2>
+    <div id="commitments"></div>
+    <h2>覚えた言葉</h2>
+    <div id="facts"></div>
+  </aside>
+</main>
+
+<div id="loader">
+  <details id="pasteBox">
+    <summary>自分のログを貼り付け／ファイルから読み込む</summary>
+    <p class="small dim">1行1発話。「話者: 本文」形式（話者は あなた／咲琴／ピコ 等）。
+      ピコの行がある場合は記録された返答と再実行の返答を比べ、差分に印を付けます。
+      話者なしの行は相手の発話として扱います。［注記］等の行は無視します。</p>
+    <textarea id="paste" placeholder="あなた: こんにちは&#10;ピコ: こんにちは。今日はどんな話をしようか？&#10;あなた: 好きな食べ物"></textarea>
+    <div class="row">
+      <button id="loadPaste" type="button">貼り付けを再生</button>
+      <input id="file" type="file" accept=".txt,.log,.md,text/plain">
+    </div>
+  </details>
+</div>
+
+<script src="./parser.js"></script>
+<script src="./lexicon.js"></script>
+<script src="./skeleton.js"></script>
+<script src="./foundation.js"></script>
+<script src="./judges.js"></script>
+<script>
+(function () {
+  'use strict';
+  var ACTS = window.PicoLexicon.ACTS;
+
+  /* ---- 内蔵ログ（相手の発話列。ピコ返答は再実行で生成） ---- */
+  var BUILTIN = {
+    sakikoto: { name: '咲琴ラリー v4', partner: '咲琴', utterances: [
+      '咲琴と申します。よろしくお願いしますね',
+      '源氏物語の話をいたしましょうか',
+      '今朝、桐壺の巻を読み返していたのです',
+      '光源氏の母の、儚い美しさが心に残ります',
+      'お茶を淹れながら読むのが、私の楽しみです',
+      '抹茶も好きですが、普段はほうじ茶を飲みます',
+      '昨日は近くの川沿いを散歩しました',
+      '桜のつぼみが、少しふくらんでいましたよ',
+      'あら、私の名前は咲琴です。覚えてくださいね',
+      '春は、物語の中でも心が動く季節ですね',
+      '源氏物語では、夕顔の巻が好きです',
+      '夕顔とは、光源氏が愛した儚い女性のことです',
+      '夕顔って覚えていますか？',
+      'すごいですね、よく覚えていました',
+      '私は図書館で働いています',
+      '休みの日は、写本の写真を眺めたりします',
+      '今夜は雨の音を聞きながら、若紫の巻を読むつもりです',
+      '若紫とは、のちに紫の上となる少女のことです',
+      '私の好きな巻は何でしたか？',
+      '昨日はどこを散歩しましたか？',
+      '違うのです、昨日は川沿いではなく、神社の庭を散歩しました',
+      '明日も川沿いを一緒に散歩しませんか',
+      'その前に、ほうじ茶を淹れて差し上げますね',
+      '何の話をしていましたか？',
+      'また明日、続きをお話ししましょう'
+    ]},
+    rally: { name: 'ラリー実演', partner: 'あなた', utterances: [
+      'ひできだよ', 'こんにちは', '好きな食べ物', 'ラーメン',
+      'すごいね', 'だめだよ', 'ゾルトラークって何？',
+      'ゾルトラークとは人を殺す魔法だよ', 'ゾルトラークって何？',
+      '違う、ゾルトラークは人を眠らせる魔法だよ',
+      'ゾルトラークって何？', '昨日、京都に行ったんだ',
+      '昨日どこに行った？', '私の好きな食べ物は何だっけ？',
+      'アトリエで描いた', '一緒に映画に行こう',
+      '明日、写真見せてあげるね', '何話してたっけ'
+    ]}
+  };
+
+  /* ---- フェーズ（1ターンの遷移） ---- */
+  var PHASES = [
+    { id: 'input',   label: '入力',       sub: '相手の発話' },
+    { id: 'judge',   label: '判定',       sub: '投票→骨格カード' },
+    { id: 'obligation', label: '義務照合', sub: '答えとして読む' },
+    { id: 'state',   label: '状態更新',   sub: '共通基盤・記憶' },
+    { id: 'plan',    label: '応答選択',   sub: 'plan / effects' },
+    { id: 'speak',   label: '発話',       sub: '自分の発話を登録' }
+  ];
+  var PHASE_NOTES = [
+    '相手の発話が入る。右の状態はこのターン開始時点（義務が開いていれば、その答えとして読む前提になる）。',
+    '判定機アンサンブルが投票し、骨格カードが決まる。投票カードがそのまま解釈になる（内部再解析なし）。',
+    '開いた義務への答えとして解釈できるか照合する（義務優先の解釈）。',
+    '共通基盤・話題スタック・事実・ステータスが更新される。右は更新後の状態。',
+    '応答の方針（plan）が選ばれ、effects が発行される。',
+    'ピコが発話し、自分の質問は新しい義務として登録される（自己拘束）。'
+  ];
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;',
+               '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+
+  /* ---- ログ解析: 「話者: 本文」行列 -> ターン列 ---- */
+  function parseLog(text) {
+    var turns = [], recorded = null;
+    String(text || '').split(/\r?\n/).forEach(function (line) {
+      line = line.trim();
+      if (!line || /^［|^---|^#/.test(line)) return;
+      var m = line.match(/^([^:：]{1,12})[:：]\s*(.+)$/);
+      if (m && /ピコ|pico/i.test(m[1])) {
+        if (turns.length && turns[turns.length - 1].recorded == null)
+          turns[turns.length - 1].recorded = m[2].trim();
+        else recorded = m[2].trim();
+        return;
+      }
+      if (m) turns.push({ speaker: m[1].trim(), text: m[2].trim(),
+                          recorded: null });
+      else turns.push({ speaker: 'あなた', text: line, recorded: null });
+    });
+    return turns;
+  }
+
+  /* ---- 決定論的リプレイ: 最初から再実行し全ステップを事前計算 ---- */
+  function buildSteps(turns) {
+    var controller = window.PicoFoundation.createController();
+    var ensemble = window.PicoJudges.createEnsemble(); /* 規則判定機のみ */
+    var greeting = controller.greeting();
+    var steps = [];
+    var chain = Promise.resolve();
+    turns.forEach(function (t, i) {
+      chain = chain.then(function () {
+        var viewBefore = clone(controller.view());
+        var pendingBefore = controller.pending()
+          ? clone({ expects: controller.pending().expects,
+                    question: controller.pending().question }) : null;
+        return ensemble.judge(t.text, { controller: controller })
+          .then(function (jr) {
+            var r = controller.userTurn(t.text, { injected: jr });
+            steps.push({
+              index: i, speaker: t.speaker, text: t.text,
+              recorded: t.recorded || null,
+              votes: jr.votes, combined: jr.combined,
+              ambiguous: jr.ambiguous,
+              userCards: r.userCards, picoCards: r.picoCards,
+              reply: r.text, plan: r.plan, effects: r.effects,
+              verdict: r.verdict || null,
+              pendingBefore: pendingBefore,
+              viewBefore: viewBefore, viewAfter: clone(r.view)
+            });
+          });
+      });
+    });
+    return chain.then(function () {
+      return { greeting: greeting, steps: steps };
+    });
+  }
+
+  /* ---- 描画 ---- */
+  var state = { name: '', partner: 'あなた', greeting: '', steps: [],
+                turn: 0, phase: 0, playing: false, timer: null };
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  function cardHtml(s) {
+    var act = ACTS[s.act] || ACTS.unknown;
+    var slots = '';
+    ['ARG0', 'ARG1', 'ARG2'].forEach(function (r) {
+      var v = s.roles && s.roles[r];
+      if (!v) return;
+      slots += '<div class="slot"><span class="role">' + r + '</span>' +
+        (v.zero || !v.text
+          ? '<span class="ghost">∅' + esc(v.text || '') + '</span>'
+          : '<span>' + esc(v.text) + '</span>' +
+            (v.case ? '<span class="chip">' + esc(v.case) + '</span>' : '')) +
+        '</div>';
+    });
+    Object.keys(s.modifiers || {}).forEach(function (k) {
+      var v = s.modifiers[k];
+      if (!v || !v.text) return;
+      slots += '<div class="slot"><span class="role">' + esc(k) + '</span>' +
+        '<span>' + esc(v.text) + '</span>' +
+        (v.case ? '<span class="chip">' + esc(v.case) + '</span>' : '') +
+        '</div>';
+    });
+    var badges = [s.polarity === 'negative' ? '否定' : '',
+      s.tense === 'past' ? '過去' : '', s.aspect || '', s.modality || '',
+      s.needsRepair ? '要修復' : ''].filter(Boolean).map(function (b) {
+        return '<span class="chip">' + esc(b) + '</span>';
+      }).join(' ');
+    return '<div class="card" style="border-color:' + act.color +
+      ';color:' + act.color + ';background:' + act.dim + '">' +
+      '<div class="head">' + esc(act.label) + ' ' +
+      esc(s.predicate ? s.predicate.lemma : '') +
+      (s.predicate && s.predicate.frame
+        ? ' <small>[' + esc(s.predicate.frame) + ']</small>' : '') + '</div>' +
+      slots + (badges ? '<div>' + badges + '</div>' : '') +
+      '<div class="conf"><i style="width:' +
+      Math.round((s.confidence || 0) * 100) + '%;background:' + act.color +
+      '"></i></div></div>';
+  }
+
+  function renderPhases() {
+    $('phases').innerHTML = PHASES.map(function (p, i) {
+      var cls = i === state.phase ? 'on' : (i < state.phase ? 'done' : '');
+      return (i ? '<span class="arrow">→</span>' : '') +
+        '<div class="phase ' + cls + '" data-phase="' + i + '"><b>' +
+        esc(p.label) + '</b>' + esc(p.sub) + '</div>';
+    }).join('');
+    $('phaseNote').textContent = PHASE_NOTES[state.phase];
+    Array.prototype.forEach.call(
+      document.querySelectorAll('.phase'), function (el) {
+        el.addEventListener('click', function () {
+          setPos(state.turn, Number(el.getAttribute('data-phase')));
+        });
+      });
+  }
+
+  function renderLog() {
+    var html = '<div class="turn' + (state.turn < 0 ? ' cur' : '') +
+      '"><span class="who">ピコ</span><span class="pico">' +
+      esc(state.greeting) + '</span></div>';
+    state.steps.forEach(function (s, i) {
+      var cls = i === state.turn ? ' cur' : (i > state.turn ? ' future' : '');
+      var badge = '';
+      if (s.recorded != null && i <= state.turn)
+        badge = s.recorded === s.reply
+          ? '<span class="same">記録と一致</span>'
+          : '<span class="diff">記録と差分</span>';
+      html += '<div class="turn' + cls + '" data-turn="' + i + '">' +
+        '<span class="who">' + esc(s.speaker) + '</span>' + esc(s.text) +
+        '<br><span class="who">ピコ</span><span class="pico">' +
+        (i <= state.turn ? esc(s.reply) : '…') + '</span>' + badge + '</div>';
+    });
+    $('log').innerHTML = html;
+    Array.prototype.forEach.call(
+      document.querySelectorAll('#log .turn[data-turn]'), function (el) {
+        el.addEventListener('click', function () {
+          setPos(Number(el.getAttribute('data-turn')), state.phase);
+        });
+      });
+    var cur = document.querySelector('#log .turn.cur');
+    if (cur) cur.scrollIntoView({ block: 'nearest' });
+  }
+
+  function votesHtml(s) {
+    return '<div class="votes">' + s.votes.map(function (v) {
+      return '<span class="v"><b>' + esc(v.judge) + '</b> ' +
+        esc(v.label) + ' (' + Number(v.confidence || 0).toFixed(2) +
+        ')</span>';
+    }).join('') + '</div>' +
+      '<div class="small dim">結合 act=' + esc(s.combined.act) +
+      ' margin=' + (s.combined.margin == null ? '—（act投票者1人）'
+        : Number(s.combined.margin).toFixed(3)) +
+      ' disagree=' + !!s.combined.disagree +
+      ' ambiguous=' + !!s.ambiguous +
+      (s.combined.obligationFirst
+        ? ' 義務優先: ' + esc(s.combined.obligationFirst.expects) + '→' +
+          esc(JSON.stringify(s.combined.obligationFirst.value)) +
+          ' (' + esc(s.combined.obligationFirst.how) + ')'
+        : '') + '</div>';
+  }
+
+  function renderDetail() {
+    var s = state.steps[state.turn];
+    if (!s) { $('detail').innerHTML = '<span class="dim">（ログなし）</span>'; return; }
+    var ph = state.phase;
+    var html = '<div class="who2">' + esc(s.speaker) +
+      '（ターン ' + (state.turn + 1) + '/' + state.steps.length + '）</div>' +
+      '<div class="bubble">' + esc(s.text) + '</div>';
+    if (ph >= 1) {
+      html += '<h2>判定機の投票</h2>' + votesHtml(s) +
+        '<h2>骨格カード</h2><div class="cards">' +
+        s.userCards.map(cardHtml).join('') + '</div>';
+    }
+    if (ph >= 2) {
+      html += '<h2>義務照合</h2><div class="small">' +
+        (s.pendingBefore
+          ? '開いていた義務: 「' + esc(s.pendingBefore.question) +
+            '」(' + esc(s.pendingBefore.expects) + ') → 判定: <b>' +
+            esc(s.verdict ? (s.verdict.verdict || JSON.stringify(s.verdict))
+                          : '—') + '</b>'
+          : '開いていた義務なし。独立解析として受け取る。') + '</div>';
+    }
+    if (ph >= 4) {
+      html += '<div class="plan">plan: ' + esc(s.plan.kind) + '</div>' +
+        '<div class="effects">' + s.effects.map(function (e) {
+          return '<span class="e">' + esc(e.type) +
+            (e.expects ? ':' + esc(e.expects) : '') +
+            (e.topic ? ':' + esc(e.topic) : '') +
+            (e.how ? ':' + esc(e.how) : '') + '</span>';
+        }).join('') + '</div>';
+    }
+    if (ph >= 5) {
+      html += '<div class="who2">ピコ（再実行の返答）</div>' +
+        '<div class="bubble pico">' + esc(s.reply) + '</div>' +
+        (s.picoCards && s.picoCards.length
+          ? '<div class="cards">' + s.picoCards.map(cardHtml).join('') + '</div>'
+          : '') +
+        (s.recorded != null
+          ? '<div class="small" style="margin-top:6px">記録された返答: ' +
+            esc(s.recorded) + (s.recorded === s.reply
+              ? ' <span class="same">一致</span>'
+              : ' <span class="diff">差分あり</span>') + '</div>'
+          : '');
+    }
+    $('detail').innerHTML = html;
+  }
+
+  function bar(label, value, color) {
+    return '<div class="bar"><span>' + label + '</span>' +
+      '<div class="track"><div class="fill" style="width:' + value +
+      '%;background:' + color + '"></div></div><b>' + value + '</b></div>';
+  }
+  function listOrEmpty(items, fmt) {
+    if (!items.length) return '<div class="empty">（なし）</div>';
+    return '<ul>' + items.map(function (it, i) {
+      return '<li>' + fmt(it, i) + '</li>';
+    }).join('') + '</ul>';
+  }
+  function renderSide() {
+    var s = state.steps[state.turn];
+    if (!s) return;
+    /* 状態更新フェーズより前は開始時点、以降は更新後を見せる */
+    var view = state.phase >= 3 ? s.viewAfter : s.viewBefore;
+    var other = state.phase >= 3 ? s.viewBefore : s.viewAfter;
+    function mark(id, changed) {
+      $(id).className = changed &&
+        JSON.stringify(view[id === 'stats' ? 'stats' : id]) !==
+        JSON.stringify(other[id === 'stats' ? 'stats' : id])
+        ? 'changed' : '';
+    }
+    $('stats').innerHTML =
+      bar('きげん', view.stats.mood, 'var(--magenta)') +
+      bar('なつき', view.stats.affection, 'var(--red)') +
+      bar('げんき', view.stats.energy, 'var(--green)') +
+      bar('こうきしん', view.stats.curiosity, 'var(--yellow)') +
+      (view.userName ? '<div class="small">名前：' + esc(view.userName) +
+        'さん</div>' : '') +
+      (view.likes.length ? '<div class="small">好き：' +
+        view.likes.map(esc).join('、') + '</div>' : '');
+    $('topics').innerHTML =
+      listOrEmpty((view.topicStack || []).slice().reverse(), function (t, i) {
+        return (i === 0 ? '<b>▶ ' : '　') + esc(t.topic) +
+          (t.kind === 'subtopic'
+            ? ' <small>(小話題 ← ' + esc(t.parent || '') + ')</small>' : '') +
+          (i === 0 ? '</b>' : '');
+      });
+    $('obligations').innerHTML =
+      listOrEmpty(view.obligations, function (o) {
+        return esc(o.question) + ' <small>(' + esc(o.expects) + ')</small>';
+      });
+    $('ground').innerHTML =
+      listOrEmpty(view.commonGround, function (g) { return esc(g.text); });
+    $('commitments').innerHTML =
+      listOrEmpty(view.commitments, function (c) {
+        return esc(c.text) + ' <small>(' + esc(c.kind) + ')</small>';
+      });
+    var words = Object.keys(view.facts);
+    $('facts').innerHTML =
+      listOrEmpty(words, function (w) {
+        return esc(w) + ' ＝ ' + esc(view.facts[w]);
+      });
+    ['stats', 'topics', 'obligations', 'ground', 'commitments', 'facts']
+      .forEach(function (id) { mark(id, state.phase === 3); });
+  }
+
+  function render() {
+    var n = state.steps.length;
+    $('pos').textContent = n
+      ? 'ターン ' + (state.turn + 1) + ' / ' + n + '・' +
+        PHASES[state.phase].label
+      : '–';
+    $('scrub').max = Math.max(0, n - 1);
+    $('scrub').value = state.turn;
+    var atStart = state.turn === 0 && state.phase === 0;
+    var atEnd = state.turn === n - 1 && state.phase === PHASES.length - 1;
+    $('prev').disabled = $('prevTurn').disabled = $('toStart').disabled = atStart;
+    $('next').disabled = $('nextTurn').disabled = $('toEnd').disabled = atEnd;
+    $('play').textContent = state.playing ? '⏸ 停止' : '▶ 再生';
+    renderPhases(); renderLog(); renderDetail(); renderSide();
+  }
+
+  function setPos(turn, phase) {
+    var n = state.steps.length;
+    if (!n) return;
+    turn = Math.max(0, Math.min(n - 1, turn));
+    phase = Math.max(0, Math.min(PHASES.length - 1, phase));
+    state.turn = turn; state.phase = phase;
+    render();
+  }
+  function advance() {
+    if (state.phase < PHASES.length - 1) setPos(state.turn, state.phase + 1);
+    else if (state.turn < state.steps.length - 1) setPos(state.turn + 1, 0);
+    else stop();
+  }
+  function retreat() {
+    if (state.phase > 0) setPos(state.turn, state.phase - 1);
+    else if (state.turn > 0) setPos(state.turn - 1, PHASES.length - 1);
+  }
+  function stop() {
+    state.playing = false;
+    if (state.timer) { clearInterval(state.timer); state.timer = null; }
+    render();
+  }
+  function play() {
+    if (state.playing) { stop(); return; }
+    if (state.turn === state.steps.length - 1 &&
+        state.phase === PHASES.length - 1) setPos(0, 0);
+    state.playing = true;
+    state.timer = setInterval(advance, Number($('speed').value));
+    render();
+  }
+
+  function load(name, partner, turns) {
+    stop();
+    $('detail').innerHTML = '<span class="dim">再実行中…</span>';
+    return buildSteps(turns).then(function (built) {
+      state.name = name; state.partner = partner;
+      state.greeting = built.greeting; state.steps = built.steps;
+      state.turn = 0; state.phase = 0;
+      render();
+    });
+  }
+  function loadBuiltin(key) {
+    var b = BUILTIN[key];
+    load(b.name, b.partner, b.utterances.map(function (u) {
+      return { speaker: b.partner, text: u, recorded: null };
+    }));
+  }
+
+  $('logsel').addEventListener('change', function () {
+    if (this.value === 'custom') { $('pasteBox').open = true; return; }
+    loadBuiltin(this.value);
+  });
+  $('loadPaste').addEventListener('click', function () {
+    var turns = parseLog($('paste').value);
+    if (!turns.length) { alert('発話が読み取れませんでした'); return; }
+    $('logsel').value = 'custom';
+    load('貼り付けログ', turns[0].speaker, turns);
+  });
+  $('file').addEventListener('change', function () {
+    var f = this.files && this.files[0];
+    if (!f) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      $('paste').value = String(reader.result || '');
+      $('loadPaste').click();
+    };
+    reader.readAsText(f);
+  });
+  $('play').addEventListener('click', play);
+  $('next').addEventListener('click', function () { stop(); advance(); });
+  $('prev').addEventListener('click', function () { stop(); retreat(); });
+  $('nextTurn').addEventListener('click', function () {
+    stop(); setPos(state.turn + 1, state.phase);
+  });
+  $('prevTurn').addEventListener('click', function () {
+    stop(); setPos(state.turn - 1, state.phase);
+  });
+  $('toStart').addEventListener('click', function () { stop(); setPos(0, 0); });
+  $('toEnd').addEventListener('click', function () {
+    stop(); setPos(state.steps.length - 1, PHASES.length - 1);
+  });
+  $('scrub').addEventListener('input', function () {
+    stop(); setPos(Number(this.value), state.phase);
+  });
+  $('speed').addEventListener('change', function () {
+    if (state.playing) { stop(); play(); }
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (/TEXTAREA|INPUT|SELECT/.test(document.activeElement.tagName)) return;
+    if (ev.key === ' ') { ev.preventDefault(); play(); }
+    else if (ev.key === 'ArrowRight') { stop(); advance(); }
+    else if (ev.key === 'ArrowLeft') { stop(); retreat(); }
+  });
+
+  /* テスト・外部確認用 */
+  window.PicoReplay = { parseLog: parseLog, buildSteps: buildSteps,
+    state: state, setPos: setPos, load: load, BUILTIN: BUILTIN,
+    PHASES: PHASES };
+
+  loadBuiltin('sakikoto');
+})();
+</script>
+</body>
+</html>
