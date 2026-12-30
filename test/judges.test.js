@@ -99,17 +99,28 @@ function ok(cond, msg) { assert.ok(cond, msg); n++; }
 
   /* --- 3. RepairJudge -> 聞き返し、義務 mismatch に数えない --- */
   const c3 = F.createController(); c3.greeting();
-  const before = c3.pending();
-  const rRep = await rule.judge('光源氏の母の、儚い美しさが心に残ります',
+  c3.userTurn('咲琴と申します'); c3.userTurn('源氏物語の話をいたしましょうか');
+  const rSafe = await rule.judge('光源氏の母の、儚い美しさが心に残ります',
                                 { controller: c3 });
+  ok(rSafe.votes.find(v => v.judge === 'RepairJudge').label === 'ok',
+     'safe declarative assert is not repair');
+  const repSafe = c3.userTurn('光源氏の母の、儚い美しさが心に残ります',
+                           { injected: rSafe });
+  ok(repSafe.plan.kind === 'receive-assert',
+     'safe assert received, got ' + repSafe.plan.kind);
+  const c3b = F.createController(); c3b.greeting();
+  c3b.userTurn('咲琴と申します'); c3b.userTurn('源氏物語の話をいたしましょうか');
+  const beforeB = c3b.pending();
+  const rRep = await rule.judge('謎の概念の断片',
+                                { controller: c3b });
   ok(rRep.votes.find(v => v.judge === 'RepairJudge').label === 'repair',
-     'repair judge fires on unknown predicate');
-  const rep3 = c3.userTurn('光源氏の母の、儚い美しさが心に残ります',
+     'repair judge fires on unknown fragment');
+  const rep3 = c3b.userTurn('謎の概念の断片',
                            { injected: rRep });
   ok(rep3.plan.kind === 'repair-clarify',
      'repair signal becomes clarification, got ' + rep3.plan.kind);
   ok(/詳しく教えて/.test(rep3.text), 'clarification asks for more detail');
-  ok(before.attempts === 0 && before.status === 'open',
+  ok(beforeB.attempts === 0 && beforeB.status === 'open',
      'pending obligation not penalized as mismatch');
   ok(rep3.effects.some(e => e.type === 'obligation-suspended-repair'),
      'suspension recorded');

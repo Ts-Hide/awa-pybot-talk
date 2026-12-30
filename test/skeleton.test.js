@@ -314,4 +314,15 @@ eq(K.analyze('どうですか')[0].act, 'question', 'dou desuka stays question')
 eq(K.analyze('手伝ってもらえませんか')[0].act, 'request', 'benefactive negative is request');
 eq(K.analyze('上の子の分はないのです')[0].act, 'assert', 'explanatory nodesu is assert');
 
+/* conditional clause kept as modifier, not swallowed into ARG1 */
+[['晴れたら洗濯物を外に干したい','晴れたら','洗濯物'],
+ ['雨なら家でファミコンをします','雨なら','ファミコン'],
+ ['時間があれば山に行きます','時間があれば',null]].forEach(function(p){
+  const r = K.analyze(p[0])[0];
+  eq(r.modifiers.condition && r.modifiers.condition.text, p[1],
+     'condition modifier: '+p[0]);
+  if (p[2]) eq(r.roles.ARG1.text, p[2], 'condition ARG1 clean: '+p[0]);
+  ok(K.generate(r).indexOf(p[1]) === 0, 'condition generated first: '+p[0]);
+});
+
 console.log('skeleton.test.js: ' + n + ' assertions passed');

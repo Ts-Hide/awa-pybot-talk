@@ -360,6 +360,21 @@
       }
     }
 
+    /* conditional clause: 晴れたら/雨なら/時間があれば Y ->
+       main clause Y, condition kept as modifier (not swallowed
+       into ARG1: 晴れたら洗濯物を外に干したい). */
+    var cond = core.match(/^(.{1,16}?(?:たら|れば|なら))(.+)$/);
+    if (cond && !/^(何|なに|誰|どこ|いつ)/.test(cond[1]) &&
+        !/^(いけない|ならない|だめ|ダメ)/.test(cond[2]) &&
+        findPredicate(cond[2])) {
+      var cmain = analyzeOne(cond[2] + (isQ ? '？' : ''), opts);
+      if (cmain.predicate && cmain.predicate.frame !== 'unknown') {
+        cmain.modifiers.condition = ref(cond[1], null);
+        cmain.surface = rawText;
+        return cmain;
+      }
+    }
+
     /* subordinate clause: Xので/から/けど Y -> main clause Y,
        X kept as reason/contrast modifier */
     var sub = core.match(/^(.+?)(ので|から|けど|けれど|けれども)(.+)$/);
@@ -930,6 +945,7 @@
     if (!entry) return skel.surface || skel.predicate.lemma;
 
     var parts = [];
+    if (skel.modifiers.condition) parts.push(skel.modifiers.condition.text);
     if (skel.modifiers.reason) parts.push(skel.modifiers.reason.text + 'ので');
     if (skel.modifiers.contrast) parts.push(skel.modifiers.contrast.text + 'けど');
     if (skel.modifiers.time) parts.push(skel.modifiers.time.text + 'は');

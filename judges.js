@@ -133,6 +133,17 @@
         return { judge: this.name, label: 'ok', confidence: 0.85,
           alternatives: [], detail: '義務への答えとして解釈可能' };
       var s = skeletonsOf(text)[0] || {};
+      /* 安全な平叙主張は未知述語でも修復にしない。実体があり
+         疑問でなければ、受け止め側で処理できる。 */
+      var safeAssert = String(text || '').length >= 4 &&
+        !/[？?]$|ですか|ますか|何ですか|って何|とは何/.test(text) &&
+        /(ます|です|だ|心配|残ります|残る|好き|たい|ない|あります|います|れる|られる|い|よ|ね)$/
+          .test(String(text || '').replace(/[。！!]+$/, '')) &&
+        Foundation.safeEntityOf(null, text, [s], []);
+      if (safeAssert && (s.needsRepair || s.act === 'unknown' ||
+          (s.confidence || 0) < 0.4))
+        return { judge: this.name, label: 'ok', confidence: 0.7,
+          alternatives: [], detail: '安全な主張として受け止め可' };
       var need = s.needsRepair || s.act === 'unknown' || (s.confidence || 0) < 0.4;
       return { judge: this.name, label: need ? 'repair' : 'ok',
         confidence: need ? 0.75 : 0.8, alternatives: [],

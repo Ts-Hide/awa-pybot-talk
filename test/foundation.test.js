@@ -514,4 +514,42 @@ ok(r.text.indexOf('霧ヶ峰') >= 0, 'summary keeps corrected material: '+r.text
 ok(r.text.indexOf('温泉まんじゅう') >= 0, 'summary keeps commitment: '+r.text);
 
 
+/* 次課題: 要約意味重複・好みカテゴリ・修復遮り・条件節 */
+var c31 = F.createController();
+c31.greeting(); c31.userTurn('アオイと申します');
+c31.userTurn('山の話をいたしましょうか');
+c31.userTurn('ケルンとは、石を積んで作る道しるべのことです');
+c31.userTurn('霧の日はケルンが頼りです');
+c31.userTurn('昨日は温泉に入りました');
+c31.userTurn('星空が好きです');
+r = c31.userTurn('何の話をしていましたか');
+ok(!(/ケルンのこと/.test(r.text) && /ケルンが頼り/.test(r.text)),
+   'summary semantic dedup on ケルン: '+r.text);
+var c32 = F.createController();
+c32.greeting(); c32.userTurn('咲琴と申します');
+c32.userTurn('辛口が好きです');
+r = c32.userTurn('私の好きな食べ物は何ですか');
+ok(r.text.indexOf('辛口') < 0 && /まだ聞いてなかった/.test(r.text),
+   'food question does not answer taste attribute: '+r.text);
+c32.userTurn('カレーが好きです');
+r = c32.userTurn('私の好きな食べ物は何ですか');
+ok(/カレー/.test(r.text) && r.text.indexOf('辛口') < 0,
+   'food question answers food like only: '+r.text);
+eq(F.likeCategory('夕顔の巻'), 'book', 'like category book');
+eq(F.likeQuestionCategory('私の好きな食べ物は何ですか'), 'food',
+   'like question category food');
+var c33 = F.createController();
+c33.greeting(); c33.userTurn('咲琴と申します');
+c33.userTurn('源氏物語の話をいたしましょうか');
+r = c33.userTurn('光源氏の母の、儚い美しさが心に残ります');
+eq(r.plan.kind, 'receive-assert', 'safe assert not blocked by repair');
+ok(r.text.indexOf('心の話') < 0, 'safe entity is not generic 心: '+r.text);
+r = c33.userTurn('でも日焼けが心配');
+eq(r.plan.kind, 'receive-assert', 'worry assert received');
+ok(/日焼け/.test(r.text), 'worry entity mentioned: '+r.text);
+r = c33.userTurn('晴れたら洗濯物を外に干したい');
+ok(r.text.indexOf('晴れたら') === 0 &&
+   r.text.indexOf('外に晴れたら') < 0,
+   'conditional word order preserved: '+r.text);
+
 console.log('foundation.test.js: ' + n + ' assertions passed');
