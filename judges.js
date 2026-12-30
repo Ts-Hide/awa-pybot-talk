@@ -58,7 +58,17 @@
   function skeletonsOf(text) { return Skeleton.analyze(text); }
 
   var RuleActJudge = { name: 'RuleActJudge', weight: 1.0,
-    judge: function (text) {
+    judge: function (text, ctx) {
+      /* 義務優先: 義務への答えとして読めるなら、その act が正解。
+         「咲琴と申します」は名前義務の下では名前の答え。 */
+      if (ctx && ctx.pending) {
+        var interp = Foundation.interpretObligationAnswer(ctx.pending, text);
+        if (interp)
+          return { judge: this.name, label: interp.skeleton.act,
+            confidence: interp.confidence, alternatives: [],
+            detail: '義務優先の解釈: ' + interp.how +
+              ' value=' + JSON.stringify(interp.value) };
+      }
       var s = skeletonsOf(text)[0] || {};
       return { judge: this.name, label: s.act || 'unknown',
         confidence: s.confidence || 0.2,
@@ -94,9 +104,13 @@
         confidence: 0.5, alternatives: [], detail: '未完の義務なし' };
       var v = Foundation.validateAnswer(pending, skeletonsOf(text), text);
       return { judge: this.name, label: v ? v.verdict : 'unaddressed',
-        confidence: v && v.verdict === 'match' ? 0.9 : 0.6,
+        confidence: v && v.confidence ? v.confidence
+          : v && v.verdict === 'match' ? 0.9 : 0.6,
         alternatives: [], detail: '義務 expects=' + pending.expects +
-          (pending.question ? '「' + pending.question + '」' : '') };
+          (pending.question ? '「' + pending.question + '」' : '') +
+          (v && v.obligationFirst
+            ? ' 義務優先=' + v.how + ' value=' + JSON.stringify(v.value)
+            : '') };
     } };
   var RuleTopicJudge = { name: 'RuleTopicJudge', weight: 0.5,
     judge: function (text) {
@@ -111,7 +125,13 @@
         detail: '実体 ' + (ents.join('・') || 'なし') };
     } };
   var RepairJudge = { name: 'RepairJudge', weight: 0.7,
-    judge: function (text) {
+    judge: function (text, ctx) {
+      /* 義務への答えとして読める発話は「読めていない」ではない */
+      var interp = ctx && ctx.pending
+        ? Foundation.interpretObligationAnswer(ctx.pending, text) : null;
+      if (interp && interp.confidence >= 0.85)
+        return { judge: this.name, label: 'ok', confidence: 0.85,
+          alternatives: [], detail: '義務への答えとして解釈可能' };
       var s = skeletonsOf(text)[0] || {};
       var need = s.needsRepair || s.act === 'unknown' || (s.confidence || 0) < 0.4;
       return { judge: this.name, label: need ? 'repair' : 'ok',
@@ -222,6 +242,20 @@
           var skeletons = card
             ? [card].concat(JSON.parse(JSON.stringify(all.slice(1)))) : [];
           var repair = votes.filter(function (v) { return v.judge === 'RepairJudge'; })[0];
+          /* 義務優先の解釈が通れば、そのカードが結合結果になる。
+             投票の不一致・修復信号より、義務への答えが先に立つ。 */
+          var interp = ctx.pending
+            ? Foundation.interpretObligationAnswer(ctx.pending, text) : null;
+          if (interp) {
+            card = JSON.parse(JSON.stringify(interp.skeleton));
+            combined.act = card.act;
+            combined.obligationFirst = { expects: interp.expects,
+              value: interp.value, confidence: interp.confidence,
+              how: interp.how };
+            combined.ambiguous = false;
+            skeletons = [card].concat(
+              JSON.parse(JSON.stringify(all)));
+          }
           return { votes: votes, combined: combined, card: card,
             skeletons: skeletons,
             ambiguous: combined.ambiguous || (repair && repair.label === 'repair') };

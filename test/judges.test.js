@@ -56,18 +56,23 @@ function ok(cond, msg) { assert.ok(cond, msg); n++; }
   /* --- 1. 投票カード注入: 応答が投票 act で決まる --- */
   const c1 = F.createController(); c1.greeting();
   const inj = await both.judge('咲琴と申します', { controller: c1 });
-  ok(inj.combined.act === 'greeting' && inj.combined.ambiguous,
-     'embedding wins vote but margin small -> ambiguous');
+  /* 義務優先: 名前義務の下では「咲琴と申します」は名前の答え。
+     埋め込みの greeting 投票より義務解釈が先に立つ。 */
+  ok(inj.combined.obligationFirst &&
+     inj.combined.obligationFirst.value === '咲琴',
+     'obligation-first interpretation wins over act vote');
   ok(inj.skeletons[0] === inj.card, 'skeletons head is voted card');
   const repAmb = c1.userTurn('咲琴と申します', { injected: inj });
-  ok(repAmb.plan.kind === 'judge-clarify',
-     'ambiguous vote becomes clarification, got ' + repAmb.plan.kind);
+  ok(repAmb.plan.kind === 'name-learned' &&
+     c1.view().userName === '咲琴',
+     'name obligation discharged by formula, got ' + repAmb.plan.kind);
   /* 明確な投票カード（act 修正済み）を注入すると応答がそれで決まる */
   const c1c = F.createController(); c1c.greeting();
+  c1c.userTurn('ひできです'); /* 名前義務を解消してから注入を試す */
   const card = JSON.parse(JSON.stringify(inj.card));
   card.actRule = card.act; card.act = 'greeting';
   card.actCorrectedBy = 'ensemble';
-  const rep1 = c1c.userTurn('咲琴と申します', { injected: {
+  const rep1 = c1c.userTurn('こんにちは', { injected: {
     card, skeletons: [card],
     combined: { act: 'greeting', ambiguous: false, margin: 0.5, voters: 2 },
     votes: inj.votes } });
@@ -76,8 +81,9 @@ function ok(cond, msg) { assert.ok(cond, msg); n++; }
   ok(rep1.effects.some(e => e.type === 'judge-injected'),
      'injection recorded in effects');
   const c1b = F.createController(); c1b.greeting();
-  const rep1b = c1b.userTurn('咲琴と申します'); /* 注入なし=従来 */
-  ok(rep1b.plan.kind !== 'greeting', 'without injection rule miss remains');
+  const rep1b = c1b.userTurn('咲琴と申します'); /* 注入なしでも義務優先 */
+  ok(rep1b.plan.kind === 'name-learned' && c1b.view().userName === '咲琴',
+     'obligation-first works without injection too');
 
   /* --- 2. 義務優先順位の統一: AnswerJudge は最後の義務を見る --- */
   const c2 = F.createController(); c2.greeting(); /* name 義務 */

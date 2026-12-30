@@ -156,7 +156,10 @@
     return c;
   }
   function extractName(text, skeletons) {
-    var m = text.match(/(?:私の名前は|名前は|私は|ぼくは|わたしは|僕は)\s*([^\s、。！？!?]+?)(?:[、。\s]*(?:です|だよ|だ|よろしく(?:お願いします)?|覚えて(?:ね|ください)?|と呼んで|って呼んで)|[、。！？!?]*$)/);
+    /* 丁寧・古風な名乗り: 「咲琴と申します」= 咲琴 + と申します */
+    var m = text.match(/(?:^|[、。\s])([^\s、。！？!?]{1,12}?)(?:と|って)(?:申します|申す|言います|いいます|申しておりました)/);
+    if (m && cleanName(m[1])) return cleanName(m[1]);
+    m = text.match(/(?:私の名前は|名前は|私は|ぼくは|わたしは|僕は)\s*([^\s、。！？!?]+?)(?:[、。\s]*(?:です|だよ|だ|よろしく(?:お願いします)?|覚えて(?:ね|ください)?|と呼んで|って呼んで)|[、。！？!?]*$)/);
     if (m && cleanName(m[1])) return cleanName(m[1]);
     m = text.match(/^([^\s、。！？!?]{2,12}?)(?:と|って)呼んで/);
     if (m && cleanName(m[1])) return cleanName(m[1]);
@@ -185,11 +188,187 @@
     return null;
   }
 
-  /* 答えの妥当性検証（ギャップ2）。純関数。 */
+  /* ================= 義務優先の解釈 =================
+     義務発生中、相手はその義務に答えてくれているかもしれない。
+     その前提で解釈する：独立解析の前に、義務への答えとしての
+     解析（キーワード／断片／固有名詞抽出／丁寧・古風な言い回し）を
+     試み、確信度を底上げする。失敗したら独立解析に落ちる。
+     社交行為（ほめ・感謝など）だけでは義務は解消しない。 */
+  var SOCIAL_ACTS = ['praise', 'scold', 'thanks', 'apology', 'greeting',
+                     'farewell', 'ack'];
+  function answerSkeleton(act, subtype, value, confidence, text, frame) {
+    return { act: act, subtype: subtype || null, surface: text,
+      predicate: { lemma: frame || subtype || act,
+                   frame: frame || subtype || act },
+      roles: { ARG0: { text: '私', zero: true, id: 'speaker', class: 'person' },
+               ARG1: { text: value, zero: false, id: 'x:' + value } },
+      modifiers: {}, polarity: 'affirmative', confidence: confidence,
+      obligationAnswer: true };
+  }
+  /* 「Xの話をいたしましょうか」= X + の話をいたしましょうか。
+     話題は「の話」の前（X）。本筋は話題義務への答えとしての
+     義務優先解釈（interpretObligationAnswer の topic 分岐）。 */
+  function topicProposalOf(text) {
+    var m = text.match(/^(.+?)の話を(?:いたしましょうか|しましょうか|しようか|しませんか|しましょう|いたしましょう)/) ||
+            text.match(/^(.+?)について(?:話|お話)(?:を)?(?:いたしましょうか|しましょうか|しようか|しませんか|しましょう)/);
+    return m ? m[1].trim() : null;
+  }
+  function interpretObligationAnswer(pending, text, skeletons) {
+    if (!pending || !text) return null;
+    skeletons = skeletons || Skeleton.analyze(text);
+    var acts = skeletons.map(function (s) { return s.act; });
+    /* 修復申告・訂正・辞退・無関係な質問は答えとして読まない */
+    if (REPAIR_PATTERNS.some(function (p) { return p.test(text); }) ||
+        /^(?:違う|ちがう|そうじゃなくて)/.test(text) ||
+        DECLINED.test(text))
+      return null;
+    var socialOnly = acts.length && acts.every(function (a) {
+      return SOCIAL_ACTS.indexOf(a) >= 0; });
+    var m, value;
+    switch (pending.expects) {
+      case 'name': {
+        value = extractName(text, skeletons);
+        if (!value || socialOnly && !/申します|名前/.test(text)) return null;
+        var explicit = /申します|申す|言います|いいます|名前は|呼んで/.test(text);
+        return { expects: 'name', value: value,
+          confidence: explicit ? 0.95 : 0.85,
+          how: explicit ? 'name-formula' : 'name-answer',
+          skeleton: answerSkeleton('assert', 'name', value,
+                                   explicit ? 0.95 : 0.85, text, 'copula') };
+      }
+      case 'topic': {
+        if (socialOnly) return null;
+        /* 「源氏物語の話をいたしましょうか」= 話題「源氏物語」の提案 */
+        value = topicProposalOf(text);
+        if (value) {
+          return { expects: 'topic', value: value, confidence: 0.92,
+            how: 'topic-proposal',
+            skeleton: answerSkeleton('fragment', 'topic-answer', value,
+                                     0.92, text, 'topic') };
+        }
+        if (acts.indexOf('fragment') >= 0) {
+          value = text.replace(/[。．.!！?？…]+$/, '')
+            .replace(/^(じゃあ|えっと|うーん|あのね)[、\s]*/, '')
+            .replace(/(の話|について|だよ|です|だ)$/, '').trim();
+          if (value && !/(て|で)$/.test(value))
+            return { expects: 'topic', value: value, confidence: 0.85,
+              how: 'topic-keyword',
+              skeleton: answerSkeleton('fragment', 'topic-answer', value,
+                                       0.85, text, 'topic') };
+        }
+        if (acts.indexOf('assert') >= 0 || acts.indexOf('teach') >= 0) {
+          var ents = entitiesOf(skeletons[0]);
+          return { expects: 'topic', value: ents[0] || null,
+            confidence: 0.7, how: 'topic-proposition',
+            skeleton: skeletons[0] };
+        }
+        return null;
+      }
+      case 'choice': {
+        var opts = pending.options || [];
+        var hits = opts.filter(function (o) { return text.indexOf(o) >= 0; });
+        if (!hits.length)
+          hits = opts.filter(function (o) {
+            return o.length >= 2 && text.length >= 2 &&
+                   o.indexOf(text.replace(/[。！？!?]+$/, '')) >= 0; });
+        if (!hits.length && /作る|つくる/.test(text) &&
+            opts.join().indexOf('作る') >= 0) hits = ['自分で作る'];
+        if (!hits.length && /お店|外食/.test(text) &&
+            opts.join().indexOf('お店') >= 0) hits = ['お店'];
+        if (!hits.length) return null;
+        return { expects: 'choice', value: hits[0], matchedOption: hits[0],
+          confidence: hits.length === 1 ? 0.92 : 0.75,
+          how: 'choice-keyword',
+          skeleton: answerSkeleton('fragment', 'choice-answer', hits[0],
+                                   0.92, text, 'choice') };
+      }
+      case 'yesno': case 'confirm': case 'repair': {
+        /* 確認義務では次点解釈のキーワード（場所／道具など）も答え */
+        var meta = pending.meta || {};
+        var labels = [];
+        [meta.main, meta.alternative].forEach(function (s) {
+          if (!s) return;
+          Object.keys(s.modifiers || {}).forEach(function (k) {
+            labels.push(k === 'place' ? '場所' : k === 'tool' ? '道具' : k);
+          });
+        });
+        var hitLabel = labels.filter(function (l) {
+          return text.indexOf(l) >= 0; })[0];
+        if (hitLabel)
+          return { expects: pending.expects, value: hitLabel,
+            confidence: 0.9, how: 'confirm-keyword',
+            skeleton: answerSkeleton('fragment', 'confirm-answer',
+                                     hitLabel, 0.9, text, 'confirm') };
+        if (/^(はい|ええ|うん|そうです|そうですね|その通り|もちろん|大丈夫です|いいですよ|お願いします)/.test(text))
+          return { expects: pending.expects, value: 'yes', confidence: 0.92,
+            how: 'yes-formula',
+            skeleton: answerSkeleton('ack', 'yes-answer', 'はい', 0.92,
+                                     text, 'yes') };
+        if (/^(いいえ|違います|そうではありません|そうじゃない|いや|結構です)/.test(text))
+          return { expects: pending.expects, value: 'no', confidence: 0.92,
+            how: 'no-formula',
+            skeleton: answerSkeleton('ack', 'no-answer', 'いいえ', 0.92,
+                                     text, 'no') };
+        return null;
+      }
+      case 'definition': {
+        var def = definitionOf(text, skeletons);
+        if (def) {
+          var dsk = answerSkeleton('teach', 'definition', def.def, 0.92,
+                                   text, 'copula');
+          dsk.roles.ARG0 = { text: def.word, zero: false, id: 'x:' + def.word };
+          return { expects: 'definition', value: def, confidence: 0.92,
+            how: 'definition-formula', skeleton: dsk };
+        }
+        m = text.match(/^(.+?)(?:です|だよ|のこと)[。！]?$/);
+        if (m && pending.meta && pending.meta.word)
+          return { expects: 'definition',
+            value: { word: pending.meta.word, def: m[1].trim() },
+            confidence: 0.8, how: 'definition-fragment',
+            skeleton: answerSkeleton('teach', 'definition', m[1].trim(),
+                                     0.8, text, 'copula') };
+        return null;
+      }
+      default: { /* free */
+        if (socialOnly || acts.indexOf('question') >= 0) return null;
+        if (acts.indexOf('fragment') >= 0) {
+          value = text.replace(/[。．.!！?？…]+$/, '').trim();
+          if (value)
+            return { expects: 'free', value: value, confidence: 0.85,
+              how: 'free-keyword',
+              skeleton: answerSkeleton('fragment', 'free-answer', value,
+                                       0.85, text, 'free') };
+        }
+        if (acts.some(function (a) {
+              return ['assert', 'teach', 'emotion'].indexOf(a) >= 0; }))
+          return { expects: 'free', value: entitiesOf(skeletons[0])[0] || null,
+            confidence: 0.7, how: 'free-proposition',
+            skeleton: skeletons[0] };
+        return null;
+      }
+    }
+  }
+
+  /* 答えの妥当性検証（ギャップ2）。純関数。
+     義務優先の解釈が通れば、それが答えである。 */
   function validateAnswer(pending, skeletons, text) {
     if (!pending) return null;
+    var interp = interpretObligationAnswer(pending, text, skeletons);
+    if (interp)
+      return { verdict: 'match', matchedOption: interp.matchedOption || null,
+               confidence: interp.confidence, obligationFirst: true,
+               value: interp.value, how: interp.how };	
     if (DECLINED.test(text)) return { verdict: 'declined' };
+    skeletons = skeletons || Skeleton.analyze(text);
     var acts = skeletons.map(function (s) { return s.act; });
+    /* 社交行為だけの発話は、どの義務への答えでもない
+       （「ありがとう」が素の名前パターンに一致して名前義務を
+       解消するような誤りを防ぐ）。ack の yesno 部分一致は除く。 */
+    if (acts.length && acts.every(function (a) {
+          return SOCIAL_ACTS.indexOf(a) >= 0; }) &&
+        !(acts.indexOf('ack') >= 0 &&
+          (pending.expects === 'yesno' || pending.expects === 'confirm')))
+      return { verdict: 'unaddressed' };
     if (acts.indexOf('question') >= 0 || acts.indexOf('greeting') >= 0 ||
         acts.indexOf('farewell') >= 0)
       return { verdict: 'unaddressed' };
@@ -397,7 +576,45 @@
         act: injected.combined ? injected.combined.act : skeletons[0].act,
         repair: judgeRepair, ambiguous: judgeAmbiguous });
       var pending = pendingObligation(state);
-      var verdict = validateAnswer(pending, skeletons, text);
+      /* 義務優先の解釈：開いた義務すべてに対して「答えとして」
+         読めるか試し、最も強い解釈を採る（具体的な言い回しは
+         汎用的な話題・自由義務より優先。埋もれた義務への答えも拾う）。
+         通ればそのカードが解釈になり、独立解析は後段に回る。 */
+      var interp = null, interpObligation = null;
+      /* 最新の義務が主。古い義務は、具体的な言い回し（確信度0.85以上）
+         で答えている場合だけ拾う（汎用的な命題解釈が、最新義務への
+         不一致を覆い隠さないため）。 */
+      if (pending) {
+        interp = interpretObligationAnswer(pending, text, skeletons);
+        if (interp) interpObligation = pending;
+      }
+      if (!interp)
+        state.obligations.filter(function (o) {
+          return o.status === 'open' && o !== pending;
+        }).forEach(function (ob) {
+          var cand = interpretObligationAnswer(ob, text, skeletons);
+          if (cand && cand.confidence >= 0.85 &&
+              (!interp || cand.confidence > interp.confidence)) {
+            interp = cand; interpObligation = ob;
+          }
+        });
+      if (interp) {
+        skeletons = [clone(interp.skeleton)].concat(skeletons.filter(function (s) {
+          return s !== interp.skeleton;
+        }));
+        effects.push({ type: 'obligation-first-interpretation',
+          expects: interp.expects, value: interp.value,
+          confidence: interp.confidence, how: interp.how });
+        /* 強い義務解釈は修復・曖昧の聞き返しより先に立つ */
+        if (interp.confidence >= 0.85) {
+          judgeRepair = false; judgeAmbiguous = false;
+        }
+      }
+      var verdict = interp
+        ? { verdict: 'match', matchedOption: interp.matchedOption || null,
+            confidence: interp.confidence, obligationFirst: true,
+            value: interp.value, how: interp.how }
+        : validateAnswer(pending, skeletons, text);
       var acts = mapActs(state, skeletons, text, pending);
       var entities = [];
       skeletons.forEach(function (s) {
@@ -410,30 +627,33 @@
       var answered = null;
       /* RepairJudge 発火時は「答えが悪い」のではなく「読めていない」。
          義務への mismatch として数えず、聞き返しへ回す（義務は残す）。 */
+      var target = interpObligation || pending;
       if (judgeRepair && pending)
         effects.push({ type: 'obligation-suspended-repair', id: pending.id,
                        expects: pending.expects });
-      if (pending && verdict && !judgeRepair) {
+      if (target && verdict && !judgeRepair) {
         if (verdict.verdict === 'match' || verdict.verdict === 'partial' ||
             verdict.verdict === 'declined') {
-          discharge(state, pending, effects, verdict.verdict);
-          answered = { obligation: pending, verdict: verdict };
+          discharge(state, target, effects, verdict.verdict);
+          answered = { obligation: target, verdict: verdict };
           acceptGround(state, 'user');
         } else if (verdict.verdict === 'mismatch') {
-          pending.attempts++;
-          effects.push({ type: 'obligation-mismatch', id: pending.id,
-                         attempts: pending.attempts });
-          answered = { obligation: pending, verdict: verdict };
+          target.attempts++;
+          effects.push({ type: 'obligation-mismatch', id: target.id,
+                         attempts: target.attempts });
+          answered = { obligation: target, verdict: verdict };
         } else if (verdict.verdict === 'unaddressed') {
-          pending.unaddressed++;
-          effects.push({ type: 'obligation-unaddressed', id: pending.id,
-                         streak: pending.unaddressed });
+          target.unaddressed++;
+          effects.push({ type: 'obligation-unaddressed', id: target.id,
+                         streak: target.unaddressed });
         }
       }
 
       /* --- プロフィール・教示・訂正の取り込み --- */
-      var name = extractName(text, skeletons);
-      var def = definitionOf(text, skeletons);
+      var name = (interp && interp.expects === 'name') ? interp.value
+        : extractName(text, skeletons);
+      var def = (interp && interp.expects === 'definition') ? interp.value
+        : definitionOf(text, skeletons);
       /* learned intake conditions (state update, not code change):
          strict teach = explicit definition marker or a pending
          definition obligation; strict name = explicit name marker
@@ -443,7 +663,8 @@
           !(pending && pending.expects === 'definition'))
         def = null;
       if (name && intake.nameStrict &&
-          !/名前は|呼んで/.test(text) &&
+          !/名前は|呼んで|申します|申す/.test(text) &&
+          !(interp && interp.expects === 'name') &&
           !(pending && pending.expects === 'name'))
         name = null;
       var correction = acts.filter(function (a) { return a.type === 'correction'; })[0];
@@ -464,8 +685,9 @@
                                       after: corrected.after });
         else effects.push({ type: 'correction-unclear' });
       } else {
-        if (name && ((pending && pending.expects === 'name') ||
-                     /名前|私は|ぼくは|わたしは|僕は|呼んで/.test(text)))
+        if (name && ((interp && interp.expects === 'name') ||
+                     (pending && pending.expects === 'name') ||
+                     /名前|私は|ぼくは|わたしは|僕は|呼んで|申します|申す/.test(text)))
           state.profile.userName = name;
         if (def) {
           if (state.facts[def.word] && state.facts[def.word] !== def.def)
@@ -627,17 +849,24 @@
             (answered.obligation.expects === 'free' &&
              answered.obligation.meta && answered.obligation.meta.auto))) {
           var meta0 = answered.obligation.meta || {};
-          var keyword = text.replace(/[。．.!！?？…]+$/, '')
+          var keyword = (answered.verdict.obligationFirst &&
+                         typeof answered.verdict.value === 'string')
+            ? answered.verdict.value
+            : text.replace(/[。．.!！?？…]+$/, '')
             .replace(/^(じゃあ|えっと|うーん|あのね)[、\s]*/, '')
             .replace(/(の話|について|だよ|です|だ)$/, '').trim();
-          var isKeyword = types.indexOf('fragment') >= 0 &&
+          var isKeyword = ((answered.verdict.obligationFirst &&
+                            /keyword|proposal/.test(answered.verdict.how || '')) ||
+                           types.indexOf('fragment') >= 0) &&
             !/(て|で)$/.test(keyword) &&
             !CAPABILITY.some(function (cp) { return cp.match.test(text); }) &&
-            !types.some(function (t) {
+            ((answered.verdict.obligationFirst &&
+              /keyword|proposal/.test(answered.verdict.how || '')) ||
+             !types.some(function (t) {
               return ['invitation', 'request', 'teach', 'emotion', 'praise',
                       'scold', 'thanks', 'apology', 'greeting', 'question',
                       'farewell', 'promise', 'offer'].indexOf(t) >= 0;
-            });
+            }));
           if (meta0.stage === 'detail' && isKeyword)
             return { kind: 'accept-detail', keyword: keyword };
           if (meta0.stage === 'answer' && isKeyword) {
@@ -654,7 +883,11 @@
             state.ungrounded = state.ungrounded.filter(function (u) { return u !== item; });
             state.commonGround.push(item);
             effects.push({ type: 'topic-set', topic: keyword });
-            var follow = /好きな(.+)$/.test(keyword)
+            var follow = answered.verdict.how === 'topic-proposal'
+              ? 'その話、聞かせて？'
+              : /の話$/.test(keyword)
+              ? 'その話、聞かせて？'
+              : /好きな(.+)$/.test(keyword)
               ? keyword + 'は何？'
               : /食べ物|料理|ごはん/.test(keyword)
                 ? '好きな食べ物は何？'
@@ -664,8 +897,10 @@
                        meta: { auto: true, topic: keyword,
                                stage: /何？$/.test(follow) ? 'answer' : 'detail' } } };
           }
-          /* proposition answer: topic is implicit, normal flow */
-          if (entities.length) state.working.lastTopic = entities[0];
+          /* proposition answer: topic is implicit, normal flow.
+             既存の話題を命題の先頭実体で上書きしない。 */
+          if (entities.length && !state.working.lastTopic)
+            state.working.lastTopic = entities[0];
         }
 
         if (types.indexOf('praise') >= 0) { bump({ mood: 8, affection: 5 }); return { kind: 'praise' }; }
@@ -845,7 +1080,8 @@
         for (var e = 0; e < entities.length; e++) {
           var g = findGround(state, { entity: entities[e] });
           var lm = lastMentioned(state, entities[e]);
-          if (g && lm !== null && state.turn - lm >= 3)
+          if (g && lm !== null && state.turn - lm >= 3 &&
+              entities[e] !== state.working.lastTopic)
             return { kind: 'recall-reference', entity: entities[e], ground: g };
         }
 
@@ -942,7 +1178,9 @@
           case 'confirm-ambiguity':
             return plan.repairQuestion;
           case 'topic-accepted':
-            return '「' + plan.keyword + '」の話だね。' + plan.question.text;
+            return '「' + plan.keyword + '」' +
+              (/の話$/.test(plan.keyword) ? 'だね。' : 'の話だね。') +
+              plan.question.text;
           case 'topic-answer':
             return '「' + plan.keyword + '」なんだね。覚えておくよ。' +
               'どんなところが好き？';
@@ -1155,6 +1393,8 @@
   return { createController: createController, createState: createState,
            PRESET_LEARNED: PRESET_LEARNED,
            deserialize: deserialize, validateAnswer: validateAnswer,
+           interpretObligationAnswer: interpretObligationAnswer,
+           topicProposalOf: topicProposalOf,
            pendingObligation: pendingObligation,
            queries: { recentGround: recentGround, findGround: findGround,
                       groundSummary: groundSummary,

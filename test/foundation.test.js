@@ -84,4 +84,50 @@ r = c3.userTurn('昨日、京都に行ったんだ');
 ok(/[？?]$/.test(r.text.trim()), 'echo asks a question: ' + r.text);
 ok(c3.view().obligations.length >= 1, 'question registered as obligation');
 
+/* --- 義務優先の解釈 --- */
+/* 名前義務中: 「咲琴と申します」= 咲琴 + と申します -> 名前 */
+var c4 = F.createController();
+c4.greeting();
+r = c4.userTurn('咲琴と申します。よろしくお願いしますね');
+eq(r.plan.kind, 'name-learned', 'name formula discharges name obligation');
+eq(c4.view().userName, '咲琴', 'proper noun inferred as name');
+ok(r.effects.some(function (e) {
+  return e.type === 'obligation-first-interpretation' && e.value === '咲琴';
+}), 'obligation-first effect recorded');
+ok(!c4.view().obligations.some(function (o) { return o.expects === 'name'; }),
+   'name obligation not buried');
+
+/* 話題義務中: 提案の言い回しを話題として読む */
+r = c4.userTurn('源氏物語の話をいたしましょうか');
+eq(r.plan.kind, 'topic-accepted', 'topic proposal discharges topic obligation');
+eq(c4.view().lastTopic, '源氏物語', 'topic is X before の話');
+
+/* 社交行為だけでは義務は解消しない */
+var c5 = F.createController();
+c5.greeting();
+c5.userTurn('ありがとう');
+ok(c5.view().obligations.some(function (o) { return o.expects === 'name'; }),
+   'thanks does not discharge name obligation');
+r = c5.userTurn('田中と申します');
+eq(c5.view().userName, '田中', 'name after thanks still answers obligation');
+
+/* yesno / choice / definition の義務優先 */
+eq(F.validateAnswer({ expects: 'yesno' }, null, 'そうです').verdict, 'match',
+   'polite yes answers yesno');
+eq(F.validateAnswer({ expects: 'yesno' }, null, '違います').verdict, 'match',
+   'polite no answers yesno');
+eq(F.validateAnswer({ expects: 'choice', options: ['自分で作る', 'お店'] },
+                    null, 'お店').matchedOption, 'お店',
+   'keyword answers choice');
+eq(F.validateAnswer({ expects: 'topic' }, null, 'すごいね').verdict,
+   'unaddressed', 'praise does not answer topic');
+var di = F.interpretObligationAnswer(
+  { expects: 'definition', meta: { word: '夕顔' } },
+  '夕顔とは、光源氏が愛した女性のことです');
+ok(di && di.value.word === '夕顔', 'definition formula interpreted');
+
+/* 分解そのもの: 話題は「の話」の前 */
+eq(F.topicProposalOf('源氏物語の話をしませんか'), '源氏物語',
+   'topicProposalOf decomposes X + の話をしませんか');
+
 console.log('foundation.test.js: ' + n + ' assertions passed');

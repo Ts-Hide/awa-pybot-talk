@@ -1,6 +1,6 @@
 /* sakikoto-judges-rally.js — 咲琴25ターンを判定機アンサンブル経由で再生。
    投票カードを foundation へ注入し、応答は投票結果で決まる。
-   実行: node test/sakikoto-judges-rally.js > sakikoto_judges_rally_v2.txt */
+   実行: node test/sakikoto-judges-rally.js > sakikoto_judges_rally_v3.txt */
 'use strict';
 const F = require('../foundation.js');
 const J = require('../judges.js');
@@ -36,9 +36,9 @@ const UTTERANCES = [
 (async () => {
   const c = F.createController();
   const ens = J.createEnsemble(); /* 規則のみ（埋め込みはVM到達不可） */
-  console.log('咲琴×ピコ 会話ラリー v2（judges投票カード注入＋foundation、Node実行）');
-  console.log('条件: 前回 sakikoto_judges_rally.txt と同じ咲琴発話25ターン・同じ順序。');
-  console.log('変更: (1)投票カード注入 (2)義務優先順位統一 (3)RepairJudge→聞き返し。');
+  console.log('咲琴×ピコ 会話ラリー v3（義務優先の解釈＋judges、Node実行）');
+  console.log('条件: 前回 sakikoto_judges_rally_v2.txt と同じ咲琴発話25ターン・同じ順序。');
+  console.log('変更: 義務優先の解釈（義務発生中は答えとして読む。咲琴と申します→名前、源氏物語の話をいたしましょうか→話題「源氏物語」）。');
   console.log('判定機: 規則6種のみ。埋め込み判定機はVMからCDN到達不可のため未使用。');
   console.log('');
   console.log('ピコ: ' + c.greeting());
