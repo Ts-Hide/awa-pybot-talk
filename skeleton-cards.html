@@ -190,8 +190,8 @@ function esc(s){
   });
 }
 function displayAct(skel){
-  if (skel.predicate && skel.predicate.frame === 'copula' && skel.subtype === 'definition')
-    return 'teach';
+  /* act comes from analysis: teach only for definition-teaching,
+     classification copula stays assert, fragments are own cards */
   if (skel.needsRepair || (skel.predicate && skel.predicate.frame === 'unknown'))
     return 'unknown';
   return ACTS[skel.act] ? skel.act : 'unknown';

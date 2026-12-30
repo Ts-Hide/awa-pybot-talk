@@ -27,6 +27,10 @@
     promise:    { label: '約束',   en: 'promise',    color: '#ffd24a', dim: 'rgba(255,210,74,.12)' },
     farewell:   { label: '別れ',   en: 'farewell',   color: '#c2a8ff', dim: 'rgba(194,168,255,.12)' },
     offer:      { label: '申し出', en: 'offer',      color: '#59d8ff', dim: 'rgba(89,216,255,.12)' },
+    /* fragment: NUCC showed fragments/backchannels dominate real
+       conversation; a fragment is a normal conversational unit,
+       not a failure, so it gets its own card instead of repair */
+    fragment:   { label: '断片',   en: 'fragment',   color: '#8fa3b8', dim: 'rgba(143,163,184,.12)' },
     unknown:    { label: '未知',   en: 'unknown',    color: '#9aa8a0', dim: 'rgba(154,168,160,.12)' }
   };
 
@@ -94,6 +98,7 @@
       F(pot.slice(0, -1) + 'ない', 'present', 'negative', 0, { modality: potMod }),
       F(pot.slice(0, -1) + 'ます', 'present', 'affirmative', 1, { modality: potMod }),
       F(pot.slice(0, -1) + 'ました', 'past', 'affirmative', 1, { modality: potMod }),
+      F(pot.slice(0, -1) + 'ません', 'present', 'negative', 1, { modality: potMod }),
       /* 〜ている aspect */
       F(te + 'いる', 'present', 'affirmative', 0, { aspect: aspect }),
       F(te + 'います', 'present', 'affirmative', 1, { aspect: aspect }),
@@ -106,7 +111,10 @@
       F(te + 'しまった', 'past', 'affirmative', 0, { aspect: 'completive' }),
       F(te + 'しまいました', 'past', 'affirmative', 1, { aspect: 'completive' }),
       F(te + 'おく', 'present', 'affirmative', 0, { aspect: 'preparative' }),
+      F(te + 'おきます', 'present', 'affirmative', 1, { aspect: 'preparative' }),
       F(te + 'おいた', 'past', 'affirmative', 0, { aspect: 'preparative' }),
+      F(te + 'おります', 'present', 'affirmative', 1, { aspect: aspect }),
+      F(te + 'みました', 'past', 'affirmative', 1, { aspect: 'trial' }),
       F(te + 'くる', 'present', 'affirmative', 0, { aspect: 'teKuru' }),
       F(te + 'きた', 'past', 'affirmative', 0, { aspect: 'teKuru' }),
       F(te + 'いく', 'present', 'affirmative', 0, { aspect: 'teIku' }),
@@ -123,7 +131,40 @@
       F(ta + 'ほうがいい', 'present', 'affirmative', 0, { modality: 'advice' }),
       F(nai + 'なければいけない', 'present', 'affirmative', 0, { modality: 'obligation' }),
       F(nai + 'なければ', 'present', 'affirmative', 0, { modality: 'obligation' }),
-      F(nai + 'なきゃ', 'present', 'affirmative', 0, { modality: 'obligation' })
+      F(nai + 'なきゃ', 'present', 'affirmative', 0, { modality: 'obligation' }),
+      /* connective te-form and masu-stem: clause fragments in
+         multi-clause segmentation / trailing-off speech.
+         aspect tags keep generation from picking them for plain
+         assertions (formFor matches aspect exactly) */
+      F(te, 'present', 'affirmative', 0, { aspect: 'connective' }),
+      F(masu, 'present', 'affirmative', 0, { aspect: 'stem' }),
+      /* 〜てみる trial, benefactive 〜てあげる/くれる/もらう,
+         honorific 〜ていただく (JDD unknown-predicate residue) */
+      F(te + 'みる', 'present', 'affirmative', 0, { aspect: 'trial' }),
+      F(te + 'みます', 'present', 'affirmative', 1, { aspect: 'trial' }),
+      F(te + 'みた', 'past', 'affirmative', 0, { aspect: 'trial' }),
+      F(te + 'みよう', 'present', 'affirmative', 0, { aspect: 'trial', modality: 'volitional' }),
+      F(te + 'みましょう', 'present', 'affirmative', 1, { aspect: 'trial', modality: 'volitional' }),
+      F(te + 'みましょうか', 'present', 'affirmative', 1, { aspect: 'trial', modality: 'volitional', act: 'invitation' }),
+      F(te + 'みませんか', 'present', 'affirmative', 1, { aspect: 'trial', act: 'invitation' }),
+      F(te + 'あげる', 'present', 'affirmative', 0, { aspect: 'benefactive' }),
+      F(te + 'くれる', 'present', 'affirmative', 0, { aspect: 'benefactive' }),
+      F(te + 'もらう', 'present', 'affirmative', 0, { aspect: 'benefactive' }),
+      F(te + 'もらえますか', 'present', 'affirmative', 1, { aspect: 'benefactive', act: 'request' }),
+      F(te + 'もらえませんか', 'present', 'affirmative', 1, { aspect: 'benefactive', act: 'request' }),
+      F(te + 'いただけますか', 'present', 'affirmative', 1, { aspect: 'benefactive', act: 'request' }),
+      F(te + 'いただけませんか', 'present', 'affirmative', 1, { aspect: 'benefactive', act: 'request' }),
+      F(te + 'くれませんか', 'present', 'affirmative', 1, { aspect: 'benefactive', act: 'request' }),
+      F(te + 'いただく', 'present', 'affirmative', 0, { aspect: 'benefactive' }),
+      F(te + 'いただきます', 'present', 'affirmative', 1, { aspect: 'benefactive' }),
+      F(te + 'いただきたい', 'present', 'affirmative', 0, { aspect: 'benefactive', modality: 'desire' }),
+      F(te + 'いただきたいです', 'present', 'affirmative', 1, { aspect: 'benefactive', modality: 'desire' }),
+      /* honorific request お〜ください (お待ちください) */
+      F('お' + masu + 'ください', 'present', 'affirmative', 1, { act: 'request' }),
+      /* colloquial negation 〜ん/〜へん, 〜てない (NUCC residue) */
+      F(nai + 'ん', 'present', 'negative'),
+      F(nai + 'へん', 'present', 'negative'),
+      F(te + 'ない', 'present', 'negative', 0, { aspect: aspect })
     ];
     if (pas !== pot) {
       forms.push(
@@ -151,14 +192,16 @@
       F(lemma + 'だ'), F(lemma + 'です', 'present', 'affirmative', 1),
       F(lemma + 'だった', 'past'), F(lemma + 'でした', 'past', 'affirmative', 1),
       F(lemma + 'じゃない', 'present', 'negative'),
-      F(lemma + 'ではありません', 'present', 'negative', 1), F(lemma)];
+      F(lemma + 'ではありません', 'present', 'negative', 1), F(lemma),
+      F(lemma + 'で', 'present', 'affirmative', 0, { aspect: 'connective' })];
     var stem = lemma.slice(0, -1);
     return [
       F(lemma), F(lemma + 'です', 'present', 'affirmative', 1),
       F(stem + 'かった', 'past'), F(stem + 'かったです', 'past', 'affirmative', 1),
       F(stem + 'くない', 'present', 'negative'),
       F(stem + 'くなかった', 'past', 'negative'),
-      F(stem + 'くありません', 'present', 'negative', 1)];
+      F(stem + 'くありません', 'present', 'negative', 1),
+      F(stem + 'くて', 'present', 'affirmative', 0, { aspect: 'connective' })];
   }
 
   /* ---------- 3. predicate frames (~200 everyday) ----------
@@ -235,7 +278,19 @@
     ['味わう','taste','T','g'],['撮る','photograph','T','g'],['かける','call','TG','i'],
     ['干す','dry','T','g'],['約束する','promise','T','s'],['似る','resemble','G','i'],
     ['起こす','wakeSomeone','T','g'],['集まる','gather','I','g'],['並ぶ','lineUp','I','g'],
-    ['座らせる','seat','T','i'],['歌い出す','startSinging','I','g']
+    ['座らせる','seat','T','i'],['歌い出す','startSinging','I','g'],
+    /* frequent unknowns from NUCC/JDD evaluation */
+    ['違う','differ','I','g'],['待つ','wait','T','g'],['見せる','show','TG','i'],
+    ['気を付ける','beCareful','G','i'],['任せる','entrust','TG','i'],
+    ['頑張る','doBest','I','g'],['わかる','understand','GA','g'],
+    ['いただく','receiveHonorific','TG','g'],['くださる','giveHonorific','TG','g'],
+    ['おっしゃる','sayHonorific','T','g'],['いらっしゃる','comeHonorific','G','g'],
+    ['召し上がる','eatHonorific','T','g'],['すく','becomeHungry','I','g'],
+    ['張る','stretch','T','g'],['伸びる','extend','I','i'],['繋がる','connect','G','g'],
+    ['上達する','improve','I','s'],['担当する','beInCharge','T','s'],
+    ['入院する','beHospitalized','I','s'],['気にする','mind','T','s'],
+    ['見当たる','beFound','I','g'],['申し込む','apply','TG','g'],['贈る','gift','TG','g'],
+    ['着替える','changeClothes','I','i'],['想像する','imagine','T','s'],['付ける','attach','TG','i']
   ];
   /* adjectives: [lemma, frame, rolesCode, 'i'|'na'] */
   var ADJECTIVES = [
@@ -266,7 +321,14 @@
     ['危険','property','I','na'],['自由','property','I','na'],['暇','state','I','na'],
     ['上手','skill','GA','na'],['下手','skill','GA','na'],['得意','skill','GA','na'],
     ['苦手','skill','GA','na'],['好き','like','GA','na'],['嫌い','dislike','GA','na'],
-    ['必要','necessity','GA','na'],['本当','truth','I','na'],['同じ','sameness','I','na']
+    ['必要','necessity','GA','na'],['本当','truth','I','na'],['同じ','sameness','I','na'],
+    /* kana spellings frequent in chat / NUCC */
+    ['おいしい','taste','I','i'],['おもしろい','property','I','i'],
+    ['うるさい','property','I','i'],['うれしい','emotion','I','i'],
+    ['たのしい','emotion','I','i'],['かなしい','emotion','I','i'],
+    ['さむい','weather','I','i'],['あつい','weather','I','i'],
+    ['むずかしい','property','I','i'],['やさしい','property','I','i'],
+    ['あぶない','property','I','i'],['すくない','quantity','I','i']
   ];
 
   function buildLexicon() {

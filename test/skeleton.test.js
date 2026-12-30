@@ -143,7 +143,7 @@ ok(act.edges.length === 1 && act.edges[0].relation === 'copula', 'graph edge pro
 
 /* --- preset lexicon expansion: acts / conjugation / frames / nouns --- */
 const Lex = require('../lexicon.js');
-eq(Object.keys(Lex.ACTS).length, 16, '15 acts + unknown preset');
+eq(Object.keys(Lex.ACTS).length, 17, '15 acts + fragment + unknown preset');
 ok(K.LEXICON.length >= 200, 'predicate frames >=200 entries: ' + K.LEXICON.length);
 ok(Object.keys(K.NOUN_CLASS).length >= 300, 'seed nouns >=300: ' + Object.keys(K.NOUN_CLASS).length);
 
@@ -240,5 +240,78 @@ ok(covered / everyday.length >= 0.95, 'everyday coverage >=95%');
   const r = K.analyze(t)[0];
   ok(!r.needsRepair && r.predicate.frame === 'property', 'adjective: ' + t);
 });
+
+/* --- CORPUS_EVAL prioritized improvements --- */
+/* 1. teach over-detection: classification assertions stay assert */
+[['ここは駅です','assert','classification'],['彼は学生です','assert','classification'],
+ ['これは本です','assert','classification'],['猫は動物だよ','assert','classification'],
+ ['今日は月曜日です','assert',null],
+ ['ゾルトラークは魔法だよ','teach','definition'],
+ ['ゾルトラークって魔法だよ','teach','definition'],
+ ['光合成とは植物が光で栄養を作ることだ','teach','definition']].forEach(function (p) {
+  const r = rt(p[0]);
+  eq(r.act, p[1], 'teach/assert: ' + p[0]);
+  if (p[2]) eq(r.subtype, p[2], 'subtype: ' + p[0]);
+});
+eq(K.toStateAct(K.analyze('ここは駅です')[0], 'user').type, 'assert',
+   'classification projects to assert, not teach');
+s = rt('雪遊びがたくさんできそうです');
+eq(s.act, 'assert', 'appearance is not teach');
+eq(s.modality, 'appearance', 'appearance modality');
+
+/* 2. fragment cards: normal conversational units, not repair */
+[['食べて','connective'],['明日は','nounPhrase'],['あの','filler'],
+ ['でも','filler'],['だから','filler']].forEach(function (p) {
+  const r = K.analyze(p[0])[0];
+  eq(r.act, 'fragment', 'fragment act: ' + p[0]);
+  eq(r.fragmentKind, p[1], 'fragment kind: ' + p[0]);
+  ok(!r.needsRepair, 'fragment is not repair: ' + p[0]);
+});
+s = K.analyze('何が？')[0];
+eq(s.act, 'question', 'wh fragment is question');
+ok(!s.needsRepair, 'wh fragment not repair');
+ok(K.analyze('ほげほげふがふが')[0].needsRepair, 'long unknown still repair');
+
+/* 3. multi-clause segmentation */
+let clauses = K.analyze('朝ごはんを食べて、学校に行った');
+eq(clauses.length, 2, 'te-clause splits');
+eq(clauses[0].predicate.frame, 'eat', 'first clause eat');
+eq(clauses[1].predicate.frame, 'go', 'main clause go');
+eq(clauses[0].clauseRelation, 'sequence', 'clause relation sequence');
+clauses = K.analyze('私は、ハンバーグが好きです');
+eq(clauses.length, 1, 'topic segment merges, no split');
+clauses = K.analyze('今日は暑くて、明日は寒い');
+eq(clauses.length, 2, 'adjective connective splits');
+clauses = K.analyze('はい、頑張ります');
+eq(clauses.length, 2, 'ack segment splits');
+eq(clauses[0].act, 'ack', 'ack clause');
+
+/* 4. colloquial / dialect normalization */
+[['いいじゃん','property'],['行くねん','go'],['わからん','understand'],
+ ['知らん','know'],['食べちゃった','eat'],['おいしい','taste'],
+ ['すごーい','praise'],['違う違う','differ']].forEach(function (p) {
+  const r = K.analyze(p[0])[0];
+  eq(r.predicate.frame, p[1], 'colloquial: ' + p[0]);
+  ok(!r.needsRepair, 'colloquial not repair: ' + p[0]);
+});
+eq(K.analyze('そうや')[0].act, 'ack', 'kansai copula ack');
+eq(K.analyze('そうよ')[0].act, 'ack', 'ack with final particle');
+
+/* 5. frequent unknown predicates / honorific residue */
+[['ちょっと待って','request'],['少々お待ちください','request'],
+ ['調べてみます','assert'],['見せてください','request'],
+ ['気を付けてください','request'],['はい、頑張ります','ack']].forEach(function (p) {
+  const r = K.analyze(p[0])[0];
+  eq(r.act, p[1], 'frequent: ' + p[0]);
+  ok(!r.needsRepair, 'frequent not repair: ' + p[0]);
+});
+
+/* 6. assert/invitation vs question */
+eq(K.analyze('明日は雨でしょうね')[0].act, 'assert', 'probability+ne is assert');
+eq(K.analyze('いかがですか')[0].act, 'invitation', 'ikaga is invitation');
+eq(K.analyze('どうでしょう')[0].act, 'invitation', 'dou deshou is invitation');
+eq(K.analyze('どうですか')[0].act, 'question', 'dou desuka stays question');
+eq(K.analyze('手伝ってもらえませんか')[0].act, 'request', 'benefactive negative is request');
+eq(K.analyze('上の子の分はないのです')[0].act, 'assert', 'explanatory nodesu is assert');
 
 console.log('skeleton.test.js: ' + n + ' assertions passed');

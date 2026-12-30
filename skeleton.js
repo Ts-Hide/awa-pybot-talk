@@ -48,7 +48,7 @@
     /* sentence-final particles / politeness tails that are not part
        of the predicate; returns {core, particle} */
     var particles = ['だよね','ですよね','だよな','よね','だね','だよ','ですよ','ますよ',
-                     'なあ','ね','よ','な','わ','ぞ','ぜ','さ','もん','の'];
+                     'なあ','よねえ','ねえ','ね','よ','な','わ','ぞ','ぜ','さ','もん','の'];
     for (var i = 0; i < particles.length; i++) {
       var p = particles[i];
       if (s.length > p.length && s.slice(-p.length) === p) {
@@ -99,35 +99,149 @@
     return out;
   }
 
-  function findPredicate(core) {
-    /* longest surface match at end of core */
-    var best = null;
-    LEXICON.forEach(function (entry) {
-      entry.forms.forEach(function (form) {
-        if (core.length >= form.surface.length &&
-            core.slice(-form.surface.length) === form.surface) {
-          var candPrefix = core.slice(0, core.length - form.surface.length);
-          var boundary = function (p) {
-            return p === '' || 'はがをにでへとも'.indexOf(p.slice(-1)) >= 0;
-          };
-          if (!best || form.surface.length > best.form.surface.length ||
-              (form.surface.length === best.form.surface.length &&
-               boundary(candPrefix) && !boundary(best.prefix))) {
-            best = { entry: entry, form: form, prefix: candPrefix };
-          }
-        }
-      });
+  /* suffix index over all generated forms: same longest-match /
+     boundary tie-breaking as a linear scan, but O(len) lookups */
+  var FORM_INDEX = {}, MAX_FORM_LEN = 0;
+  LEXICON.forEach(function (entry) {
+    entry.forms.forEach(function (form) {
+      (FORM_INDEX[form.surface] = FORM_INDEX[form.surface] || [])
+        .push({ entry: entry, form: form });
+      if (form.surface.length > MAX_FORM_LEN) MAX_FORM_LEN = form.surface.length;
     });
-    return best;
+  });
+  function findPredicate(core) {
+    var boundary = function (p) {
+      return p === '' || 'はがをにでへとも'.indexOf(p.slice(-1)) >= 0;
+    };
+    for (var len = Math.min(core.length, MAX_FORM_LEN); len >= 1; len--) {
+      var cands = FORM_INDEX[core.slice(-len)];
+      if (!cands) continue;
+      var prefix = core.slice(0, core.length - len);
+      var chosen = cands[0];
+      if (!boundary(prefix)) {
+        for (var i = 0; i < cands.length; i++) {
+          /* same surface => same prefix; boundary is prefix-only,
+             so first candidate stands (lexicon order) */
+          chosen = cands[i]; break;
+        }
+      }
+      return { entry: chosen.entry, form: chosen.form, prefix: prefix };
+    }
+    return null;
+  }
+
+  /* Teach vs assert (CORPUS_EVAL priority 1): a copula sentence is
+     a definition-teaching only when the topic is an unknown word
+     being defined. Known-class topics, demonstratives, pronouns,
+     time words and possessive/specific topics are assertions
+     （ここは駅です, 今日は月曜日です, 猫は動物だ). Explicit
+     definition markers （って/とは/というのは) are handled apart. */
+  var DEMONSTRATIVES = ['これ','それ','あれ','ここ','そこ','あそこ','こちら','そちら',
+    'あちら','この','その','あの','私','ぼく','僕','あなた','きみ','君','彼','彼女',
+    'みんな','自分','今日','明日','昨日','今','朝','夜','昼'];
+  function isDefinitionTopic(topic, complement) {
+    if (!topic || !complement) return false;
+    if (NOUN_CLASS[topic]) return false;
+    if (DEMONSTRATIVES.indexOf(topic) >= 0) return false;
+    if (topic.indexOf('の') >= 0) return false; /* specific/possessive */
+    if (/(こと|もの|ため|時|場合|分|方)$/.test(topic)) return false;
+    if (/(そう|よう|みたい)$/.test(complement)) return false; /* appearance */
+    if (/^(私|ぼく|僕|あなた|彼|彼女)/.test(topic)) return false;
+    /* still too broad on corpora (teach 6-9%): require a katakana
+       (loanword/unknown-name) topic or a generic/descriptive
+       complement; plain XはYだ with kanji topic is an assertion */
+    if (/^[ァ-ヶー]+$/.test(topic)) return true;
+    if (/(こと|もの|仲間|一種|種類)$/.test(complement)) return true;
+    if (complement.length >= 6 && /[をにが]/.test(complement)) return true;
+    return false;
+  }
+
+  /* Colloquial / dialect normalization (CORPUS_EVAL NUCC priority 3):
+    寄せるのは文末・活用の口語形だけ。意味を変える置換はしない。
+     Applied to the analysis core only; surface is preserved. */
+  function normalizeColloquial(s) {
+    var out = s;
+    out = out.replace(/気をつけ/g, '気を付け');
+    out = out.replace(/まーす$/, 'ます').replace(/でーす$/, 'です')
+             .replace(/だいじょぶ/g, '大丈夫')
+             .replace(/なんや$/, 'なんだ');
+    out = out.replace(/ほんま/g, '本当').replace(/めっちゃ/g, 'とても');
+    out = out.replace(/しとる$|しよる$/, 'している')
+             .replace(/知っとる$/, '知っている')
+             .replace(/わかっとる$|分かっとる$/, '分かっている');
+    if (!/^(ちゃう)+$/.test(out)) {
+      out = out.replace(/ちゃった$/, 'てしまった').replace(/ちゃう$/, 'てしまう')
+               .replace(/じゃった$/, 'でしまった').replace(/じゃう$/, 'でしまう');
+    }
+    out = out.replace(/([ぁ-んァ-ヶ])ー+い$/, '$1い'); /* すごーい */
+    out = out.replace(/やろ$/, 'だろう').replace(/じゃろ$/, 'だろう');
+    out = out.replace(/だべ$|だっぺ$/, 'だ');
+    out = out.replace(/せやな$/, 'そうだね').replace(/せや$/, 'そうだ');
+    out = out.replace(/あかん$/, 'だめ');
+    /* sentence-final dialect particles: strip if the remainder
+       still parses, else fall back to copula だ */
+    var finals = ['やねん','じゃんか','じゃん','やんか','やん','ねん','っす','ばい'];
+    for (var i = 0; i < finals.length; i++) {
+      var f = finals[i];
+      if (out.length > f.length && out.slice(-f.length) === f) {
+        var rest = out.slice(0, -f.length);
+        out = findPredicate(rest) ? rest : rest + 'だ';
+        break;
+      }
+    }
+    /* Kansai copula や: そうや / XはYや -> だ (guarded: 部屋 etc.) */
+    if (/^(そう|これ|それ|あれ)や$/.test(out)) out = out.slice(0, -1) + 'だ';
+    else if (/は.+や$/.test(out) && !findPredicate(out)) out = out.slice(0, -1) + 'だ';
+    /* explanatory のです/んだ: strip if inside parses （ないのです) */
+    var expl = out.match(/^(.+?)(のです|んです|のだ|んだ)$/);
+    if (expl && !/^(何|なに|誰|どこ|いつ)/.test(expl[1]) && findPredicate(expl[1])) {
+      out = expl[1];
+    }
+    /* appearance/inference そうです/ようです/みたいです/らしい:
+       strip to inner proposition, modality set by caller via marker */
+    return out;
   }
 
   function analyzeOne(rawText, opts) {
     opts = opts || {};
     var text = String(rawText || '').replace(/[\s　、,]+/g, '');
     var isQ = /[?？]$/.test(text) || /(か|かな|かしら)[?？]?$/.test(text);
+    /* confirmative endings are assertions, not questions, even
+       with ？ (JDD assert->question errors): 〜でしょうね,
+       〜じゃないですか, 〜ですよね. Wh-words keep it a question. */
+    if (/(でしょう|だろう)(ね|よ)?[?？]?$/.test(text) ||
+        /(じゃないですか|ではないですか|ですよね|だよね)[?？]?$/.test(text)) {
+      if (!/(何|なに|誰|だれ|どこ|いつ|なぜ|どうして|どう|いくつ)/.test(text)) isQ = false;
+    }
     var body = text.replace(/[。．.!！?？…]+$/, '');
-    var stripped = stripFinal(body);
-    var core = stripped.core;
+    var stripped = /どうぞ$/.test(body) ? { core: body, particle: null } : stripFinal(body);
+    var core = normalizeColloquial(stripped.core);
+    body = core + (stripped.particle || '');
+    /* appearance/inference suffix: 〜そうです/ようです/みたいです/
+       らしい wraps the inner proposition (not a copula definition) */
+    var appearance = null;
+    var appM = core.match(/^(.+?)(そうです|そうだ|ようです|ようだ|みたいです|みたいだ|らしいです|らしい|そう)$/);
+    if (appM && appM[1].length >= 2) {
+      var innerApp = appM[1];
+      if (MASU_STEMS[innerApp]) innerApp = MASU_STEMS[innerApp];
+      else {
+        /* masu-stem at end of a longer clause: たくさんでき+そう */
+        for (var ml = Math.min(6, innerApp.length); ml >= 2; ml--) {
+          var suf = innerApp.slice(-ml);
+          if (MASU_STEMS[suf]) {
+            innerApp = innerApp.slice(0, -ml) + MASU_STEMS[suf];
+            break;
+          }
+        }
+        if (!findPredicate(innerApp) && findPredicate(innerApp + 'い')) innerApp = innerApp + 'い';
+      }
+      if (findPredicate(innerApp)) { core = innerApp; appearance = 'appearance'; }
+    }
+    /* leading ack prefix: はい、頑張ります / そうですね、〜 */
+    var ackPrefix = core.match(/^(はい|ええ|うん|そうですね|そうだね)(.+)$/);
+    if (ackPrefix && ackPrefix[2].length >= 2 && findPredicate(ackPrefix[2])) {
+      core = ackPrefix[2]; body = core + (stripped.particle || '');
+    }
     /* question particle か after predicate */
     if (/か$/.test(core) && !/ですか$|ますか$|ませんか$|ましょうか$/.test(core)) core = core.slice(0, -1);
     core = core.replace(/(です|ます)か$/, '$1');
@@ -151,19 +265,59 @@
       return skel;
     }
 
+    /* invitation vs question (JDD invitation->question errors):
+       いかがですか/どうでしょう propose; どうですか asks state */
+    if (/^(いかがですか|いかがでしょう|いかがでしょうか|どうでしょう|どうでしょうか)$/.test(body) || /どうでしょう$/.test(body) && body.length <= 8) {
+      skel.act = 'invitation';
+      skel.predicate = { lemma: body, frame: 'invitation' };
+      skel.confidence = 0.85;
+      return skel;
+    }
+    if (/どうぞ$/.test(body)) {
+      skel.act = 'offer';
+      skel.predicate = { lemma: body, frame: 'offer' };
+      skel.confidence = 0.85;
+      return skel;
+    }
+    if (/^(ちょっと|少し|少々)?待って$/.test(body)) {
+      skel.act = 'request';
+      skel.predicate = { lemma: '待つ', frame: 'wait' };
+      skel.confidence = 0.85;
+      return skel;
+    }
+
+    if (/^(ちゃう)+$/.test(body)) {
+      skel.act = 'assert';
+      skel.predicate = { lemma: '違う', frame: 'differ' };
+      skel.confidence = 0.8;
+      return skel;
+    }
+    if (/^(大丈夫)+$/.test(body)) {
+      skel.act = 'assert';
+      skel.predicate = { lemma: '大丈夫', frame: 'state' };
+      skel.confidence = 0.85;
+      return skel;
+    }
+    if (/^そうだ(った)?っけ$/.test(body)) {
+      skel.act = 'ack';
+      skel.predicate = { lemma: body, frame: 'ack' };
+      skel.confidence = 0.85;
+      return skel;
+    }
+
     /* closed-set speech acts recognised on the surface before
        predicate analysis (greeting/thanks/apology/ack/farewell/
        promise/scold/request/praise). Content-bearing acts
        (emotion/teach/invitation/offer) are set from the frame. */
     var ACT_PATTERNS = [
       ['farewell', /^(さようなら|またね|じゃあね|おやすみ(なさい)?|バイバイ|行ってきます|行ってらっしゃい|ただいま|おかえり)/],
-      ['greeting', /^(こんにちは|こんばんは|おはよう(ございます)?|はじめまして|よろしく(お願いします)?|やあ|もしもし|久しぶり|いらっしゃいませ|いただきます|ごちそうさま|お大事に)/],
+      ['greeting', /^(こんにちは|こんばんは|おはよう(ございます)?|はじめまして|よろしく(お願いします)?|やあ|もしもし|久しぶり|いらっしゃいませ|いっただきます|いただきます|ごちそうさま|お大事に|お気になさらず)/],
       ['thanks', /ありがとう|感謝(し|です)|どういたしまして|助かります/],
       ['apology', /ごめん|すみません|申し訳|悪かった/],
       /* ack/backchannel: NUCC evaluation showed repetition and
          prolongation variants dominate failures (うんうん, そうそう,
          へえー, あそう, ほんと...), so match them generatively */
-      ['ack', /^((うん|そう|はい|ええ|ああ|へえ|ふーん|ふうん|うーん|あー|えー|おー|はー|ねー|そっか|そうか|なるほど|わかった|分かった|ほんと|ほんとに|本当|本当に|確かに|まじで|マジで|うそ|うっそ|あそう|あほんと|あっそう|あーそう|うんそう|そうだ|そうな|あそうな|ねえ|ね|え|あ|ん|まあ|はーい|そうだね|そうですね|そうだよね|そうだねー|そうだよねー|そっかー|でしょう|いいえ|いえ|もちろん|そうでしょう|そうかもしれません)+ー*)$/],
+      ['ack', /^((うん|ううん|そう|はい|ええ|ああ|へえ|ふーん|ふうん|ふん|うーん|あー|えー|おー|はー|はあ|ねー|そっか|そうか|なるほど|わかった|分かった|ほんと|ほんとに|本当|本当に|確かに|まじで|マジで|うそ|うっそ|あそう|あほんと|あっそう|あーそう|うんそう|ねえ|ね|え|えっ|あっ|おっ|わあ|あ|ん|まあ|いや|はーい|でしょう|いいえ|いえ|もちろん|そうかもしれません)+ー*)(な|なん|なの|なんだ|です|だ)?(よねえ|よね|よ|ね|なあ|え)?ー*$/],
       ['promise', /約束(する|した|だ|です)?(よ|ね)?$|必ず.+する(よ|ね)?$/],
       ['scold', /だめ|ダメ|いけません|こら|やめなさい|静かにしなさい/],
       ['request', /お願い(します)?$|ちょうだい$|静かにして/],
@@ -222,6 +376,30 @@
       return skel;
     }
 
+    /* explicit definition: XってYだ / XとはYだ / XというのはYだ.
+       とは・というのは are definition markers regardless of topic;
+       casual って teaches only for unknown topics. */
+    var defM = core.match(/^(.+?)(というのは|とは|って)(.+)$/);
+    var wholePred = defM ? findPredicate(core) : null;
+    if (defM && !isQ && (!wholePred || wholePred.entry.frame === 'copula')) {
+      var comp = defM[3].replace(/(だ|です|である)$/, '');
+      var compPred = findPredicate(defM[3]);
+      if (comp && (!compPred || compPred.entry.frame === 'copula')) {
+        skel.predicate = { lemma: 'だ', frame: 'copula', surface: 'だ' };
+        skel.patternId = 'copula:だ';
+        skel.roles.ARG0 = ref(defM[1], 'は');
+        skel.roles.ARG1 = ref(comp, null);
+        var explicit = defM[2] !== 'って';
+        skel.subtype = /名前$/.test(defM[1]) ? 'name'
+          : (skel.roles.ARG0.id === 'speaker' || skel.roles.ARG0.id === 'addressee')
+            ? 'identity'
+            : (explicit || isDefinitionTopic(defM[1], comp)) ? 'definition' : 'classification';
+        skel.confidence = 0.85;
+        if (skel.subtype === 'definition') skel.act = 'teach';
+        return skel;
+      }
+    }
+
     var pred = findPredicate(core);
     if (!pred) {
       /* zero copula: XはY (だ/です omitted, common in casual speech) */
@@ -233,7 +411,8 @@
         skel.roles.ARG1 = ref(zc[2], null);
         skel.subtype = /名前$/.test(zc[1]) ? 'name'
           : (skel.roles.ARG0.id === 'speaker' || skel.roles.ARG0.id === 'addressee')
-            ? 'identity' : 'definition';
+            ? 'identity'
+            : isDefinitionTopic(zc[1], zc[2]) ? 'definition' : 'classification';
         skel.confidence = 0.75;
         if (skel.subtype === 'definition' && !isQ) skel.act = 'teach';
         if (isQ) skel.qtype = 'yesno';
@@ -241,8 +420,56 @@
       }
     }
     if (!pred) {
-      /* unknown predicate: keep as fragment skeleton, low confidence,
-         candidate for teaching/repair rather than a guess */
+      /* Fragment cards (NUCC priority 1): connective endings,
+         noun phrases, fillers, demonstratives, wh-fragments and
+         short utterances are normal conversational units.
+         Only longer unparseable material stays needsRepair. */
+      if (/^(何|なに|なんで|なぜ|どうして|どう|誰|だれ|どこ|いつ)/.test(core) &&
+          /(だろう|でしょう|なんだろう|なんでしょう)(ねえ|ね|よ)?$/.test(core)) {
+        skel.act = 'question'; skel.qtype = 'wh';
+        skel.predicate = { lemma: core, frame: 'fragment' };
+        skel.fragmentKind = 'wh';
+        skel.confidence = 0.65;
+        return skel;
+      }
+      if (/(かもしれません|かもしれない|かも)$/.test(core) && core.length > 4) {
+        skel.act = 'assert'; skel.modality = 'possibility';
+        skel.predicate = { lemma: core, frame: 'fragment' };
+        skel.fragmentKind = 'possibility';
+        skel.confidence = 0.5;
+        return skel;
+      }
+      if (/(だろう|でしょう)$/.test(core) && core.length > 4) {
+        skel.act = 'assert'; skel.modality = 'probability';
+        skel.predicate = { lemma: core, frame: 'fragment' };
+        skel.fragmentKind = 'probability';
+        skel.confidence = 0.5;
+        return skel;
+      }
+      var fragKind = null;
+      if (!core || /^[、。．.!！?？…]+$/.test(core)) fragKind = 'empty';
+      else if (/^(何|なに|なんで|なぜ|どうして|どう|誰|だれ|どこ|いつ|いくつ)(が|を|に|で|は|も)?$/.test(core)) {
+        skel.act = 'question'; skel.qtype = 'wh';
+        skel.predicate = { lemma: core, frame: 'fragment' };
+        skel.fragmentKind = 'wh';
+        skel.confidence = 0.7;
+        return skel;
+      }
+      else if (/^(あの|えっと|えーと|なんか|でも|だから|じゃあ|それで|やっぱり|たぶん|もう|全然|ちょっと|少し|たくさん|すごく|とても|これ|それ|あれ|ここ|そこ|あそこ|この|その|あの|先生|みんな)$/.test(body)) fragKind = 'filler';
+      else if (/(て|で|から|けど|けれど|けれども|のに|たら|れば|なら|し|ながら|たり|ので|ても|でも|くて|のですが|ですが|ものの)$/.test(core)) fragKind = 'connective';
+      else if (/(は|が|を|に|へ|と|も|の|まで|より)$/.test(core) && core.length <= 12 &&
+               !/[はがをにでへとも]/.test(core.slice(0, -1))) fragKind = 'nounPhrase';
+      else if (/ー$|…$/.test(core)) fragKind = 'trailing';
+      else if (core.length <= 6) fragKind = 'short';
+      if (fragKind) {
+        skel.act = 'fragment';
+        skel.predicate = { lemma: core, frame: 'fragment' };
+        skel.fragmentKind = fragKind;
+        skel.confidence = 0.45;
+        return skel;
+      }
+      /* unknown predicate: low confidence, candidate for
+         teaching/repair rather than a guess */
       skel.predicate = { lemma: core, frame: 'unknown' };
       skel.confidence = 0.2;
       skel.needsRepair = true;
@@ -349,12 +576,22 @@
       }
     });
 
-    /* copula subtype: name introduction / definition / identity */
+    /* copula subtype: name / identity / definition (teach only
+       for unknown topics) / classification (assertion) */
     if (entry.frame === 'copula' && skel.roles.ARG0 && skel.roles.ARG1) {
       if (/名前$/.test(skel.roles.ARG0.text)) skel.subtype = 'name';
       else if (skel.roles.ARG0.id === 'speaker' || skel.roles.ARG0.id === 'addressee')
         skel.subtype = 'identity';
-      else skel.subtype = 'definition';
+      else if (isDefinitionTopic(skel.roles.ARG0.text, skel.roles.ARG1.text))
+        skel.subtype = 'definition';
+      else skel.subtype = 'classification';
+    }
+    if (appearance) skel.modality = appearance;
+    /* connective te-form / masu-stem alone is a fragment card */
+    if ((skel.aspect === 'connective' || skel.aspect === 'stem') && !isQ) {
+      skel.act = 'fragment';
+      skel.fragmentKind = skel.aspect;
+      skel.confidence = Math.min(skel.confidence, 0.6);
     }
     if (entry.frame === 'praise' && !isQ) skel.act = 'praise';
     if (entry.frame === 'emotion' && !isQ) skel.act = 'emotion';
@@ -403,21 +640,61 @@
     return skel;
   }
 
-  /* analyze(text, parserResult?) -> [skeleton per sentence] */
+  /* Multi-clause segmentation (NUCC priority 2): split a sentence
+     at 、 when the accumulated segment is a complete clause
+     (connective ending or own predicate) and more follows.
+     Topic/adverb segments （私は、明日、) merge into the next
+     clause instead of becoming fragments. Quoted text is not
+     split (bracket depth is parser.js territory). */
+  function splitClauses(sentence) {
+    var s = String(sentence || '');
+    if (s.indexOf('、') < 0 || /[「『（(]/.test(s)) return [s];
+    var segs = s.split('、').filter(function (x) { return x.trim(); });
+    if (segs.length < 2) return [s];
+    var clauses = [], buf = '';
+    segs.forEach(function (seg, i) {
+      buf = buf ? buf + seg : seg;
+      var last = i === segs.length - 1;
+      if (last) { clauses.push(buf); return; }
+      var clean = buf.replace(/[。．.!！?？…]+$/, '');
+      var connective = /(て|で|し|たり|ながら|けど|けれど|けれども|から|ので|のに|たら|なら|ば|ても|くて)$/.test(clean);
+      var ackSeg = /^(はい|ええ|うん|そうですね|そうだね|ありがとうございます|すみません)$/.test(clean);
+      var ownPred = false;
+      if (!connective && !ackSeg && clean.length >= 4 &&
+          !/(は|が|を|に|へ|と|も|の)$/.test(clean)) {
+        var p = findPredicate(normalizeColloquial(clean.replace(/(ね|よ|よね)$/, '')));
+        ownPred = !!(p && p.form.aspect !== 'stem');
+      }
+      if (connective || ackSeg || ownPred) { clauses.push(buf); buf = ''; }
+    });
+    return clauses.length ? clauses : [s];
+  }
+
+  /* analyze(text, parserResult?) -> [skeleton per clause] */
   function analyze(text, parserResult, opts) {
     if (/それとも/.test(String(text || ''))) return [analyzeOne(text, opts)];
+    var sentences = null;
     if (parserResult && parserResult.sentences) {
-      return parserResult.sentences.map(function (s) {
-        return analyzeOne(s.text, opts);
-      });
-    }
-    if (Parser) {
+      sentences = parserResult.sentences.map(function (s) { return s.text; });
+    } else if (Parser) {
       var p = Parser.parse(text);
-      if (p.sentences.length) {
-        return p.sentences.map(function (s) { return analyzeOne(s.text, opts); });
-      }
+      if (p.sentences.length) sentences = p.sentences.map(function (s) { return s.text; });
     }
-    return [analyzeOne(text, opts)];
+    if (!sentences) sentences = [text];
+    var out = [];
+    sentences.forEach(function (sent) {
+      var clauses = splitClauses(sent);
+      clauses.forEach(function (cl, i) {
+        var sk = analyzeOne(cl, opts);
+        if (clauses.length > 1) {
+          sk.clauseIndex = i;
+          sk.clauseCount = clauses.length;
+          sk.clauseRelation = i < clauses.length - 1 ? 'sequence' : 'main';
+        }
+        out.push(sk);
+      });
+    });
+    return out;
   }
 
   /* ---------- generation: skeleton -> surface ----------
@@ -480,7 +757,8 @@
         skel.roles.ARG2.text === skel.modifiers.goal.text))
       parts.push(skel.modifiers.goal.text + (skel.modifiers.goal.case || 'へ'));
     /* goal already emitted as ARG2 for go/come; avoid duplication */
-    var suffix = { possibility: 'かもしれない', probability: 'だろう', opinion: 'と思う' }[skel.modality];
+    var suffix = { possibility: 'かもしれない', probability: 'だろう', opinion: 'と思う',
+                   appearance: 'そうだ' }[skel.modality];
     var formSkel = suffix ? Object.assign({}, skel, { modality: null }) : skel;
     var sentence = parts.join('') + formFor(entry, formSkel, style) + (suffix || '');
     if (skel.act === 'question') sentence += '？';
@@ -558,9 +836,9 @@
     });
     var act = {
       speaker: speaker || 'user',
-      type: skel.act === 'assert' &&
-            skel.predicate.frame === 'copula' && skel.subtype === 'definition'
-          ? 'teach' : skel.act,
+      /* teach only when analysis judged it a definition-teaching;
+         classification assertions stay assertions */
+      type: skel.act,
       text: skel.surface,
       entities: entities,
       skeleton: skel,
