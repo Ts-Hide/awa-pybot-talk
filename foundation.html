@@ -120,6 +120,10 @@
   var saved = null;
   try { saved = localStorage.getItem(KEY); } catch (e) {}
   var controller = window.PicoFoundation.createController({
+    /* learned state validated on JDD + RealPersonaChat holdout
+       (IMPROVEMENT_LOOP.md / RESPONSE_TEACHERS.md) */
+    learned: { intake: { nameStrict: true },
+               policy: { answerFromGround: true } },
     state: saved ? window.PicoFoundation.deserialize(saved) : undefined,
     onSave: function (state) {
       try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}

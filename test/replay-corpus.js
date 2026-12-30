@@ -90,7 +90,7 @@ const PLAN_CATEGORY = {
   'drop-obligation': 'ack',
 };
 
-function replay(dialogues, label) {
+function replay(dialogues, label, opts) {
   const M = {
     label, dialogues: dialogues.length, partnerTurns: 0, selfTurns: 0,
     partnerActs: {}, selfActs: {}, plans: {},
@@ -108,7 +108,7 @@ function replay(dialogues, label) {
   const inc = (o, k) => { o[k] = (o[k] || 0) + 1; };
 
   for (const turns of dialogues) {
-    const ctl = Foundation.createController({});
+    const ctl = Foundation.createController(opts || {});
     const state = ctl.state();
     let selfObligation = null; // partner question owed by self
     let pileup = false;
