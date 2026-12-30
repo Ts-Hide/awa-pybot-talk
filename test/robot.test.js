@@ -65,6 +65,29 @@ let grew = false;
 for (let i = 0; i < 15; i++) { const o = bot.reply('うん、そうだね'); if (/成長した/.test(o)) grew = true; n++; }
 assert.ok(bot.state().turns >= 30, 'turns counted: ' + bot.state().turns);
 assert.ok(['ものしり', 'りっぱ'].includes(bot.stage().name), 'stage advanced: ' + bot.stage().name);
+// regression: name introduction with spaces / trailing phrases (user screenshot)
+for (const [input, name] of [
+  ['私は ヒデキ よろしく！', 'ヒデキ'],
+  ['私の名前は ヒデキ 覚えてね。', 'ヒデキ'],
+  ['私は　ヒデキ　です', 'ヒデキ'],
+  ['名前はヒデキ覚えてね', 'ヒデキ'],
+  ['ヒデキと呼んで', 'ヒデキ'],
+  ['私はヒデキだよ', 'ヒデキ'],
+]) {
+  const b = createRobot(null, { random: rnd });
+  const o = b.reply(input);
+  assert.match(o, new RegExp(name + 'さんだね'), `${input} -> ${o}`);
+  assert.strictEqual(b.state().userName, name, input);
+  assert.match(b.reply('私の名前は何ですか？'), new RegExp(name + 'さんだよ'));
+}
+// non-names must not be captured
+{
+  const b = createRobot(null, { random: rnd });
+  b.reply('私は元気です');
+  assert.strictEqual(b.state().userName, null);
+  b.reply('私はラーメンが好きです');
+  assert.strictEqual(b.state().userName, null);
+}
 // persistence round-trip
 const saved = bot.serialize();
 const bot2 = createRobot(saved, { random: rnd });

@@ -18,7 +18,10 @@
 
   function clamp(v) { return Math.max(0, Math.min(100, Math.round(v))); }
   function pick(a, rnd) { return a[Math.floor((rnd || Math.random)() * a.length)]; }
-  function clean(s) { return String(s || '').replace(/\s+/g, '').replace(/[。．.!！?？]+$/, ''); }
+  function clean(s) {
+    // normalize half/full-width spaces (incl. U+3000) and repeated whitespace away
+    return String(s || '').replace(/[\s　]+/g, '').replace(/[。．.!！?？]+$/, '');
+  }
 
   function defaultState() {
     return {
@@ -196,11 +199,26 @@
         }
       }
 
-      // --- name ---
-      if (!out && (m = t.match(/(?:私|わたし|ぼく|僕|俺|おれ)の名前は(.{1,20}?)(?:です|だよ|だ)$/))) {
-        state.userName = m[1];
-        bump({ affection: 6, mood: 5 });
-        out = m[1] + 'さんだね。覚えたよ、' + m[1] + 'さん。よろしくね。';
+      // --- name introduction (broad patterns; spaces already normalized) ---
+      if (!out) {
+        var namePats = [
+          /(?:私|わたし|ぼく|僕|俺|おれ)の名前は(.{1,20}?)(?:です|だよ|だ|よろしく(?:ね|お願いします)?|覚えて(?:ね|ください|おいて)?|と呼んで(?:ね|ください)?)?$/,
+          /^名前は(.{1,20}?)(?:です|だよ|だ|よろしく(?:ね|お願いします)?|覚えて(?:ね|ください|おいて)?|と呼んで(?:ね|ください)?)$/,
+          /(?:私|わたし|ぼく|僕|俺|おれ)は(.{1,20}?)(?:です|だよ|だ|よろしく(?:ね|お願いします)?)$/,
+          /^(.{1,20}?)と呼んで(?:ね|ください)?$/,
+          /(?:私|わたし|ぼく|僕|俺|おれ)の名前は(.{1,20})$/,
+        ];
+        for (var ni = 0; ni < namePats.length && !out; ni++) {
+          var nm = t.match(namePats[ni]);
+          if (!nm) continue;
+          var cand = nm[1].replace(/(さん|くん|ちゃん)$/, '');
+          // reject non-names: questions, pronouns, sentences with particles/verbs
+          if (!cand || cand.length > 12 || /(何|なん|誰|だれ|私|わたし|あなた|君|好き|嫌い|疲れ|仕事|今日|明日|昨日|覚えて|よろしく|です|ます|する|した|いる|ある|ない|たい|から|けど|ので|って|とは|元気|大丈夫|学生|会社員|日本人|人間|ロボット)/.test(cand)) continue;
+          if (/[はがをにへでも]/.test(cand)) continue;
+          state.userName = cand;
+          bump({ affection: 6, mood: 5 });
+          out = cand + 'さんだね。覚えたよ、' + cand + 'さん。よろしくね。';
+        }
       }
       if (!out && /(私|わたし|ぼく|僕|俺)の名前/.test(t) && /(何|なん|覚えて|わかる)/.test(t)) {
         out = state.userName
