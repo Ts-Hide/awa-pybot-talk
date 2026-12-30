@@ -155,7 +155,8 @@
                   'どうして', 'どう', 'いくつ'];
   function isWhComplement(complement) {
     if (!complement) return false;
-    var c = String(complement).replace(/(です|だ|である|ですか|だか)[？?]?$/, '');
+    var c = String(complement)
+      .replace(/(です|だ|である|ですか|だか|だっけ|でしたか)[？?]?$/, '');
     return WH_WORDS.indexOf(c) >= 0;
   }
   function isDefinitionTopic(topic, complement) {
@@ -394,7 +395,7 @@
     /* wh-question copula: Xって何？ / Xは何ですか。
        か／？が無くても（モチって何）疑問詞補部は質問であり、
        定義教示ではない。 */
-    var whCop = core.match(/^(.+?)(って|とは|は|が)(何|なに|誰|だれ|どこ|いつ)(です|だ)?$/);
+    var whCop = core.match(/^(.+?)(って|とは|は|が)(何|なに|誰|だれ|どこ|いつ)(です|だ|だっけ|でしたか|ですか)?$/);
     if (whCop) {
       skel.act = 'question';
       skel.qtype = 'wh'; skel.focus = 'ARG1';
@@ -450,8 +451,12 @@
             ? 'identity'
             : isDefinitionTopic(zc[1], zc[2]) ? 'definition' : 'classification';
         skel.confidence = 0.75;
-        if (skel.subtype === 'definition' && !isQ) skel.act = 'teach';
-        if (isQ) skel.qtype = 'yesno';
+        if (isWhComplement(zc[2])) {
+          skel.act = 'question'; skel.qtype = 'wh'; skel.focus = 'ARG1';
+          skel.roles.ARG1.wh = WH[zc[2].replace(/(だっけ|ですか|でしたか|だ)$/, '')];
+          skel.roles.ARG1.id = 'wh';
+        } else if (skel.subtype === 'definition' && !isQ) skel.act = 'teach';
+        else if (isQ) skel.qtype = 'yesno';
         return skel;
       }
     }
@@ -547,9 +552,17 @@
     var ADVERBS = ['もう','まだ','すぐ','ちょっと','とても','すごく','たくさん','少し',
                    'いつも','よく','たまに','絶対','必ず','一緒に','早く','ゆっくり'];
     phrases.forEach(function (ph) {
-      var t = ph.text.replace(/^(ところで|それで|じゃあ|あのね)/, '');
+      var t = ph.text.replace(/^(ところで|それで|じゃあ|あのね|えっと|あの)/, '');
       if (!t) return;
       if (ADVERBS.indexOf(t) >= 0 && !ph.particle) { skel.modifiers.manner = ref(t, null); return; }
+      /* 副詞が目的語句の末尾に飲み込まれた形を分離する:
+         資料まだ作ってない -> 資料 + まだ + 作っていない。
+         生成語順も「資料をまだ作っていない」に戻る。 */
+      var advTail = t.match(/^(.{2,}?)(まだ|もう)$/);
+      if (advTail && !ph.particle && entry.kind !== 'copula') {
+        skel.modifiers.manner = ref(advTail[2], null);
+        t = advTail[1];
+      }
       if (t === '一緒' && ph.particle === 'に') { skel.modifiers.comitative = ref(t, 'に'); return; }
       if (TIME_WORDS.indexOf(t) >= 0 && (ph.particle === 'は' || ph.particle === 'に' || !ph.particle)) {
         skel.modifiers.time = ref(t, ph.particle); return;
@@ -661,8 +674,12 @@
     /* wh focus inside roles */
     ['ARG0','ARG1','ARG2'].forEach(function (r) {
       var v = skel.roles[r];
-      if (v && WH[v.text]) {
-        v.wh = WH[v.text]; v.id = 'wh';
+      if (!v || !v.text) return;
+      /* 何だっけ / 何ですか のように疑問詞＋文末が補部に残る形も
+         質問として読む（主張として復唱しない）。 */
+      var whText = v.text.replace(/(だっけ|ですか|でしたか|だか|か)[？?]?$/, '');
+      if (WH[whText]) {
+        v.wh = WH[whText]; v.id = 'wh';
         skel.qtype = 'wh'; skel.focus = r; skel.act = 'question';
       }
     });
@@ -759,6 +776,32 @@
     if (/(でしょうか|だろうか|ですか|ますか|ませんか)$/.test(surface) &&
         skel.act === 'assert')
       w.push('question-as-assert');
+    /* 接続節そのものがコピュラ補部になった形:
+       話は変わるけど -> ARG1「変わるけど」を復唱しない。 */
+    if (skel.predicate.frame === 'copula' && roles.ARG1 &&
+        /(けど|けれど|けれども|ので|から|のに)$/.test(roles.ARG1.text || ''))
+      w.push('connective-copula');
+    /* 謙譲の名詞化が目的語になった形:
+       竿はお貸しします -> 「お貸しをする」と生成しない。 */
+    if (skel.predicate.frame === 'do' && roles.ARG1 &&
+        /^お[ぁ-ん一-龠]{1,}$/.test(roles.ARG1.text || ''))
+      w.push('honorific-nominal-object');
+    /* 言い淀み・時間語がスロットへ混入した形:
+       あ仕事の会議明日 / 資料まだ（副詞分離前の旧骨格含む）。 */
+    Object.keys(roles).forEach(function (k) {
+      var r = roles[k];
+      if (!r || !r.text || r.zero) return;
+      if (/^あ[一-龠ァ-ヶ]/.test(r.text) && surface.indexOf('あ、') >= 0)
+        w.push('filler-in-role');
+      if (/(まだ|もう)$/.test(r.text) && r.text.length > 2)
+        w.push('adverb-in-role');
+      if (/(明日|昨日|今日|今朝|今夜)$/.test(r.text) &&
+          r.text.length > 4)
+        w.push('time-suffix-in-role');
+      if (/^(何|なに|誰|だれ|どこ|いつ)(だっけ|ですか)?$/.test(r.text) &&
+          skel.act === 'assert')
+        w.push('wh-as-assert');
+    });
     return w.filter(function (x, i) { return w.indexOf(x) === i; });
   }
   function markParseWarnings(skel) {
@@ -935,7 +978,9 @@
         skel.predicate.frame === 'copula' && skel.subtype === 'definition' &&
         skel.roles.ARG0 && skel.roles.ARG1 &&
         !isWhComplement(skel.roles.ARG1.text)) {
-      return { word: skel.roles.ARG0.text, definition: skel.roles.ARG1.text,
+      return { word: skel.roles.ARG0.text
+                 .replace(/^(あの|えっと|あ|ねえ)[、\s]*/, ''),
+               definition: skel.roles.ARG1.text.replace(/^[…\s]+/, ''),
                frame: 'copula' };
     }
     return null;

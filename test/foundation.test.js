@@ -341,4 +341,90 @@ r = c19.userTurn('では、また明日');
 eq(r.plan.kind, 'farewell', 'farewell plan at closing');
 ok(r.text.indexOf('また明日') >= 0, 'farewell reply mentions tomorrow');
 
+/* --- 継続ループ次課題1-5 --- */
+/* 1. 安全な実体で内容に触れる受け止め／部分復唱 */
+var c20 = F.createController();
+c20.greeting(); c20.userTurn('タクヤです'); c20.userTurn('仕事の話をしましょう');
+r = c20.userTurn('血圧が高いと言われました');
+ok(r.text.indexOf('血圧の話だね') >= 0 && r.text.indexOf('そうなんだね') < 0,
+   'safe entity acknowledgement: ' + r.text);
+r = c20.userTurn('塩分を減らすよう言われました');
+ok(r.text.indexOf('塩分の話だね') >= 0,
+   'safe entity acknowledgement 2: ' + r.text);
+var c21 = F.createController();
+c21.greeting(); c21.userTurn('咲琴と申します');
+c21.userTurn('源氏物語の話をいたしましょうか');
+r = c21.userTurn('抹茶も好きですが、普段はほうじ茶を飲みます');
+ok(r.text.indexOf('ほうじ茶の話だね') >= 0,
+   'main-clause entity preferred: ' + r.text);
+r = c21.userTurn('源氏物語では、夕顔の巻が好きです');
+ok(r.text.indexOf('夕顔の巻が好きなんだね') >= 0,
+   'partial echo of preference: ' + r.text);
+
+/* 2. 骨格スロット・語順 */
+eq(S.generate(S.analyze('資料まだ作ってない')[0]),
+   '資料をまだ作っていない', 'adverb mada separated from object');
+eq(S.generate(S.analyze('健康診断の結果、まだ見てない')[0]),
+   '健康診断の結果をまだ見ていない', 'adverb mada word order');
+eq(S.analyze('私の好きな食べ物は何だっけ')[0].act, 'question',
+   'wh complement with dakke is question');
+eq(F.echoSafe(S.analyze('竿はお貸しします')[0]), false,
+   'honorific nominal object not echoed');
+eq(F.echoSafe(S.analyze('話は変わるけど')[0]), false,
+   'connective clause not echoed');
+var c22 = F.createController();
+c22.greeting(); c22.userTurn('サクラです。よろしくね');
+c22.userTurn('今日は天気の話をしよう');
+r = c22.userTurn('話は変わるけど、猫を飼い始めた');
+ok(r.text.indexOf('猫の話だね') >= 0 &&
+   r.text.indexOf('話は変わるけどなんだね') < 0,
+   'main clause entity after connective: ' + r.text);
+r = c22.userTurn('資料まだ作ってない');
+ok(r.text.indexOf('資料をまだ作っていないんだね') >= 0,
+   'echo with corrected adverb order: ' + r.text);
+
+/* 3. 定義主語フィラー除去と想起の部分一致 */
+var c23 = F.createController();
+c23.greeting(); c23.userTurn('あの、名前…ミオ');
+c23.userTurn('えっと、旅行の話…かな');
+r = c23.userTurn('あの、湯豆腐とは…豆腐を温めた、やつ');
+eq(c23.view().facts['湯豆腐'], '豆腐を温めたやつ',
+   'definition subject filler removed');
+ok(!c23.view().facts['あの湯豆腐'], 'polluted definition key absent');
+r = c23.userTurn('覚えてる？ 湯豆腐');
+eq(r.plan.kind, 'recall-fact', 'recall after filler definition');
+ok(r.text.indexOf('豆腐を温めたやつ') >= 0, 'recall definition text');
+var c23b = F.createController();
+c23b.greeting(); c23b.userTurn('ミオです');
+c23b.state().facts['あの湯豆腐'] = '豆腐を温めたやつ';
+r = c23b.userTurn('覚えてる？ 湯豆腐');
+eq(r.plan.kind, 'recall-fact', 'partial match recalls polluted key');
+ok(r.text.indexOf('「湯豆腐」') >= 0, 'recall display uses cleaned word');
+
+/* 4. 好み想起の言い回し */
+c23.userTurn('湯豆腐が好き、かも');
+r = c23.userTurn('私の好きなもの、何だっけ');
+eq(r.plan.kind, 'partner-like-answer', 'fragment like recall phrasing');
+ok(r.text.indexOf('湯豆腐') >= 0, 'like recall answers remembered like');
+r = c23.userTurn('私の好きな食べ物は何だっけ');
+eq(r.plan.kind, 'partner-like-answer', 'dakke like recall phrasing');
+
+/* 5. 要約材料の選択・整形 */
+c23.userTurn('仕事は…事務、かな');
+c23.userTurn('趣味は…写真、かな');
+r = c23.userTurn('何の話、してたっけ…');
+eq(r.plan.kind, 'summary', 'summary plan');
+ok(r.text.indexOf('旅行') >= 0 && r.text.indexOf('湯豆腐') >= 0,
+   'summary keeps topic and content: ' + r.text);
+ok(r.text.indexOf('名前…ミオ') < 0 && r.text.indexOf('旅行の話…かな') < 0,
+   'summary excludes name intro and fragment originals: ' + r.text);
+var c24 = F.createController();
+c24.greeting(); c24.userTurn('タクヤです'); c24.userTurn('仕事の話をしましょう');
+c24.userTurn('血圧が高いと言われました');
+c24.userTurn('竿はお貸しします');
+r = c24.userTurn('何の話をしていましたか');
+ok(r.text.indexOf('タクヤだ') < 0 && r.text.indexOf('お貸しをする') < 0,
+   'summary excludes identity and broken generation: ' + r.text);
+ok(r.text.indexOf('血圧') >= 0, 'summary keeps health content: ' + r.text);
+
 console.log('foundation.test.js: ' + n + ' assertions passed');

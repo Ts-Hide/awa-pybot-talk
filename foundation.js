@@ -105,6 +105,123 @@
       variants.splice(2, 0, entity + 'はどうだった？');
     return pickVariant(state, variants);
   }
+  /* 安全な実体キーワード（次課題1）: 骨格が崩れて復唱できない時も、
+     内容に触れる受け止めができるよう、表面・スロットから
+     名詞らしい短い実体だけを選ぶ。述語語幹・疑問詞・時間語・
+     文そのものは選ばない。 */
+  function cleanEntityCandidate(v) {
+    if (!v) return null;
+    var t = String(v).trim()
+      .replace(/^(ところで|話は変わるけど|そういえば|えっと|あのね|あの|あ|ねえ)[、\s]*/, '')
+      .replace(/^[はがをにへともの]+/, '')
+      .replace(/(の話|について|まだ|もう|…+)$/, '')
+      .replace(/(は|が|を|に|へ|で|も)$/, '')
+      .replace(/[。！？!?、…]+$/, '').trim();
+    /* 普段はほうじ茶 のような助詞跨ぎ候補は後半の名詞を取る */
+    if (/[はがをにへとも]/.test(t) &&
+        !/(朝ごはん|昼ごはん|晩ごはん|ごはん)$/.test(t))
+      t = t.split(/[はがをにへとも]/).pop();
+    if (!t || t.length > 10) return null;
+    if (t.length < 2 && !/[一-龠ァ-ヶ]/.test(t)) return null;
+    if (/[、。！？!?…\s]/.test(t)) return null;
+    if (/^(私|わたし|僕|ぼく|あなた|今日|明日|昨日|今朝|今夜|来月|今月|去年|今年|来年|先月|普段|話|何|なに|誰|どこ|いつ|好き|楽しみ|こと|もの|やつ|ため|まだ|もう)$/.test(t))
+      return null;
+    if (/(言われま|されま|です|ます|した|して|している|だった|でしょう|かな|かも|けど|けれど|たい|ない|れる|られる|する|なる|ある|いる|始めた|始める|終わった|続けた|出した|作った|行った|来た|見た|食べた|飲んだ)$/.test(t))
+      return null;
+    if (/^[ぁ-ん]{1,3}$/.test(t)) return null;
+    if (/^(飼い|読み|書き|話し|行き|食べ|飲み|見|聞き|作り|買い)$/.test(t))
+      return null;
+    if (/^(撮る|持つ|行く|来る|見る|食べる|飲む|する|なる|ある|いる|ハマってる|持ってて|撮るの)$/.test(t))
+      return null;
+    if (/(て|で)$/.test(t) && t.length > 2) return null;
+    if (/^[んっ]/.test(t)) return null;
+    if (!/[一-龠ァ-ヶ]/.test(t) && t.length < 3) return null;
+    return t;
+  }
+  function safeEntityOf(state, text, skeletons, entities) {
+    var scored = [];
+    function add(raw, score, pos) {
+      var t = cleanEntityCandidate(raw);
+      if (!t) return;
+      var s = score + Math.min(pos || 0, 40) / 100;
+      if (state && state.facts && state.facts[t]) s += 5;
+      if (state && state.profile &&
+          state.profile.likes.indexOf(t) >= 0) s += 5;
+      if (state && currentTopic(state) === t) s -= 0.5;
+      if (/(血圧|塩分|腰|肩|目|病院|整体|健康診断|疲れ|痛み)/.test(t)) s += 2;
+      scored.push({ text: t, score: s });
+    }
+    (skeletons || []).forEach(function (skel) {
+      if (!skel) return;
+      ['ARG1', 'ARG0', 'ARG2'].forEach(function (r) {
+        var v = skel.roles && skel.roles[r];
+        /* 複合動詞の語幹（飼い／読み）は実体ではない */
+        if (r === 'ARG0' && skel.parseWarnings &&
+            skel.parseWarnings.indexOf('compound-verb-split') >= 0)
+          return;
+        if (v && v.text && !v.zero)
+          add(v.text, v.case === 'を' || v.case === 'が' ? 3 : 2,
+              String(text || '').indexOf(v.text));
+      });
+      Object.keys(skel.modifiers || {}).forEach(function (k) {
+        var v = skel.modifiers[k];
+        if (v && v.text && k !== 'time' && k !== 'manner')
+          add(v.text, 1.5, String(text || '').indexOf(v.text));
+      });
+    });
+    (entities || []).forEach(function (e) {
+      add(e, 2, String(text || '').indexOf(e));
+    });
+    var src = String(text || '');
+    var re = /([一-龠ァ-ヶーぁ-ん]{1,8}(?:の[一-龠ァ-ヶーぁ-ん]{1,6})?)(は|が|を|も|に|へ|で)/g;
+    var m;
+    while ((m = re.exec(src)) !== null)
+      add(m[1], m[2] === 'を' || m[2] === 'が' ? 3.5 : 2.5, m.index);
+    src.split(/[、。！？!?…]+/).forEach(function (seg, i) {
+      add(seg, 2.5 + i, src.indexOf(seg));
+    });
+    if (!scored.length) return null;
+    scored.sort(function (a, b) { return b.score - a.score; });
+    return scored[0].text;
+  }
+  function cleanDefinitionWord(word) {
+    return String(word || '').trim()
+      .replace(/^(あの|えっと|あ|ねえ)[、\s]*/, '')
+      .replace(/[。！？!?…]+$/, '').trim();
+  }
+  function cleanDefinitionText(def) {
+    return String(def || '').trim().replace(/^[…\s]+/, '')
+      .replace(/[。…]+$/, '').trim();
+  }
+  /* facts の部分一致想起（次課題3）: 言い淀み混入キー
+     （あの湯豆腐）や部分名でも引ける。曖昧な複数一致は返さない。 */
+  function findFactKey(state, word) {
+    if (!state || !state.facts) return null;
+    var keys = Object.keys(state.facts);
+    if (!keys.length) return null;
+    var w = cleanDefinitionWord(word);
+    if (w && state.facts[w]) return w;
+    var cleaned = keys.filter(function (k) {
+      return cleanDefinitionWord(k) === w;
+    });
+    if (cleaned.length === 1) return cleaned[0];
+    if (!w || w.length < 2) return null;
+    var partial = keys.filter(function (k) {
+      var ck = cleanDefinitionWord(k);
+      return ck.indexOf(w) >= 0 || w.indexOf(ck) >= 0;
+    });
+    return partial.length === 1 ? partial[0] : null;
+  }
+  function findFactKeyInText(state, text) {
+    if (!state || !state.facts) return null;
+    var hits = Object.keys(state.facts).filter(function (k) {
+      var ck = cleanDefinitionWord(k);
+      return ck.length >= 2 && String(text || '').indexOf(ck) >= 0;
+    }).sort(function (a, b) {
+      return cleanDefinitionWord(b).length - cleanDefinitionWord(a).length;
+    });
+    return hits[0] || null;
+  }
   function present(state, text, source, skel) {
     var item = { text: text, turn: state.turn, source: source,
       skeleton: skel ? clone(skel) : null,
@@ -146,7 +263,98 @@
     });
     return hits.length ? hits[hits.length - 1] : null;
   }
-  function groundSummary(state) { return recentGround(state, 3); }
+  /* 要約材料の選択（次課題5）: 直近3件の機械的列挙ではなく、
+     話題・好み・教示・訂正に関係する命題を、重複と
+     名前紹介・話題提案・質問・断片原文を除いて選ぶ。 */
+  function summaryMaterial(state) {
+    /* 受容済み共通基盤を優先しつつ、まだ受容されていない相手の
+       提示命題も要約材料にする（断片会話では受容が進まないため）。
+       共通基盤そのものの意味は変えない。 */
+    var live = state.commonGround.filter(function (g) { return !g.superseded; })
+      .concat((state.ungrounded || []).filter(function (g) {
+        return g.source === 'user';
+      }).map(function (g) {
+        return Object.assign({}, g, { ungrounded: true });
+      }));
+    var topic = currentTopic(state);
+    var seen = {};
+    var scored = [];
+    live.forEach(function (g, idx) {
+      var text = String(g.text || '').trim();
+      if (!text) return;
+      if (/^(「.+」の話|何の話|何話してた)/.test(text)) return;
+      if (/(と申します|名前|よろしく|の話をいたしましょうか|の話をしよう|どんな話をしよう)/.test(text))
+        return;
+      if (state.profile.userName &&
+          text.replace(/[、。…\s]/g, '') === state.profile.userName)
+        return;
+      if (g.skeleton && (g.skeleton.subtype === 'name' ||
+          g.skeleton.subtype === 'identity'))
+        return;
+      if (state.profile.userName &&
+          new RegExp('^' + state.profile.userName +
+                     '(です|だよ|だ|さんです)').test(text))
+        return;
+      if (/[？?]$/.test(text)) return;
+      if (/(覚えていますか|覚えてる|何だっけ|好きなものは何)/.test(text))
+        return;
+      if (g.skeleton && g.skeleton.predicate &&
+          g.skeleton.predicate.frame === 'remember') return;
+      var key = g.canonical || text.replace(/[\s、。…]/g, '');
+      if (seen[key]) return;
+      seen[key] = true;
+      var score = 2 * idx / Math.max(1, live.length) -
+        (g.ungrounded ? 0.5 : 0);
+      var ents = (g.entities || []).map(cleanEntityCandidate).filter(Boolean);
+      if (topic && (text.indexOf(topic) >= 0 || ents.indexOf(topic) >= 0))
+        score += 1;
+      state.topicStack.forEach(function (t) {
+        if (text.indexOf(t.topic) >= 0) score += 0.5;
+      });
+      state.profile.likes.forEach(function (like) {
+        if (text.indexOf(like) >= 0) score += 1;
+      });
+      Object.keys(state.facts).forEach(function (w) {
+        if (text.indexOf(cleanDefinitionWord(w)) >= 0) score += 1;
+      });
+      if (g.skeleton && echoSafe(g.skeleton)) score += 1;
+      if (g.skeleton && g.skeleton.act === 'teach') score += 0.5;
+      if (/…$/.test(text) || text.length < 5) score -= 1;
+      if (text.length > 42) score -= 1;
+      scored.push({ item: g, score: score, idx: idx, entities: ents });
+    });
+    scored.sort(function (a, b) { return b.score - a.score; });
+    var chosen = [], usedEntities = {};
+    scored.forEach(function (s) {
+      if (chosen.length >= 3) return;
+      var mainEnt = s.entities[0];
+      if (mainEnt && usedEntities[mainEnt] && chosen.length >= 2) return;
+      chosen.push(s);
+      s.entities.forEach(function (e) { usedEntities[e] = true; });
+    });
+    return chosen.sort(function (a, b) { return a.idx - b.idx; })
+      .map(function (s) { return s.item; });
+  }
+  function groundSummary(state) { return summaryMaterial(state); }
+  function summaryTextOf(state, item) {
+    var gen = safeGenerate(item.skeleton, null);
+    if (gen) return gen;
+    var text = String(item.text || '').trim()
+      .replace(/^(えっと|あのね|あの|あ|ねえ)[、\s]*/, '')
+      .replace(/[。…]+$/, '').trim();
+    /* 断片原文はそのまま列挙せず、安全な実体の言及に整える */
+    if (/…|、/.test(item.text) || text.length < 8 ||
+        (item.skeleton && item.skeleton.parseWarnings &&
+         item.skeleton.parseWarnings.some(function (w) {
+           return ['honorific-nominal-object', 'connective-copula',
+                   'wh-as-assert'].indexOf(w) >= 0;
+         }))) {
+      var ent = safeEntityOf(state, item.text, [item.skeleton],
+                             item.entities || []);
+      if (ent) return ent + 'のこと';
+    }
+    return text;
+  }
   function lastMentioned(state, entity) {
     var t = null;
     state.history.forEach(function (h) {
@@ -479,8 +687,10 @@
           s.predicate.frame === 'copula' &&
           s.roles.ARG0 && s.roles.ARG1 && s.roles.ARG0.text &&
           s.roles.ARG1.text && s.subtype === 'definition' &&
-          !isQuestionDefinition(s.roles.ARG0.text, s.roles.ARG1.text))
-        return { word: s.roles.ARG0.text, def: s.roles.ARG1.text };
+          !isQuestionDefinition(cleanDefinitionWord(s.roles.ARG0.text),
+                                cleanDefinitionText(s.roles.ARG1.text)))
+        return { word: cleanDefinitionWord(s.roles.ARG0.text),
+                 def: cleanDefinitionText(s.roles.ARG1.text) };
     }
     /* 文ごとに見る（前文の「覚えていますか。」を語に混ぜない） */
     var sentences = String(text || '').split(/[。！？!?]+/)
@@ -488,8 +698,8 @@
     for (var j = 0; j < sentences.length; j++) {
       var m = sentences[j].match(/^(.+?)(?:とは|というのは)[、\s]*(.+?)(?:だよ|です|だ|のこと)?$/);
       if (!m) continue;
-      var word = m[1].replace(/^(あの|えっと|あ|ねえ)[、\s]*/, '').trim();
-      var def = m[2].trim();
+      var word = cleanDefinitionWord(m[1]);
+      var def = cleanDefinitionText(m[2]);
       if (!isQuestionDefinition(word, def))
         return { word: word, def: def };
     }
@@ -1164,7 +1374,19 @@
       });
 
       /* --- 命題の提示（共通基盤へ積む準備） --- */
-      var mainSkel = skeletons[0] || null;
+      /* 接続節（話は変わるけど）が先頭でも、代表骨格は主節にする。
+         接続節を復唱して「話は変わるけどなんだね」にしない。 */
+      var mainSkel = skeletons.filter(function (s) {
+        return s.clauseRelation === 'main';
+      })[0] || skeletons[0] || null;
+      if (mainSkel && skeletons.length > 1 &&
+          /(けど|けれど|けれども|ので|から|のに|ながら)$/
+            .test(String(mainSkel.surface || '').replace(/[、。\s]/g, ''))) {
+        var later = skeletons.slice(1).filter(function (s) {
+          return ['assert', 'teach', 'emotion'].indexOf(s.act) >= 0;
+        });
+        if (later.length) mainSkel = later[later.length - 1];
+      }
       if (mainSkel && ['assert', 'teach', 'emotion'].indexOf(mainSkel.act) >= 0 &&
           !correction)
         present(state, text, 'user', mainSkel);
@@ -1275,6 +1497,19 @@
         var style = styleOf();
 
         if (types.indexOf('repair-request') >= 0) return { kind: 'rephrase' };
+        /* 既知の想起質問は、骨格が未知でも修復に落とさない。
+           「私の好きなもの、何だっけ」は好み想起として読む。 */
+        if (/(私|わたし|僕|ぼく)の好きな[^。！？!?]*?(何|なに|だっけ|ですか|？|\?)/
+              .test(text) ||
+            /(私|わたし|僕|ぼく)が好きなのは[^。！？!?]*?(何|なに|だっけ|？|\?)/
+              .test(text))
+          return { kind: 'partner-like-answer' };
+        if (/覚えて(る|いますか|ますか|いる)/.test(text)) {
+          var earlyFact = findFactKeyInText(state, text);
+          if (earlyFact) return { kind: 'recall-fact', word: earlyFact };
+        }
+        if (/何話してた|なに話してた|何の話.*してた|まとめると/.test(text))
+          return { kind: 'summary' };
         /* RepairJudge -> 聞き返し（修復）。義務の mismatch より先に
            「読めていない」ことを相手に伝えて言い直しを促す。 */
         if (judgeRepair)
@@ -1440,9 +1675,11 @@
         var wordQ = wordQText.match(/^(.+?)(?:って何|とは何|ってなに)(?:ですか)?[？?]?$/) ||
                     wordQText.match(/^(.+?)の意味は[？?]?$/);
         if (wordQ) {
-          var word = wordQ[1].trim()
-            .replace(/^(覚えてる|覚えていますか|ねえ|あの)[、\s]*/, '');
-          if (state.facts[word]) return { kind: 'recall-fact', word: word };
+          var word = cleanDefinitionWord(wordQ[1].trim()
+            .replace(/^(覚えてる|覚えていますか|ねえ|あの)[、\s]*/, ''));
+          var factKey = findFactKey(state, word) ||
+            findFactKeyInText(state, text);
+          if (factKey) return { kind: 'recall-fact', word: factKey };
           return { kind: 'learn-ask', word: word,
                    question: { expects: 'definition',
                                text: word + 'って何？' } };
@@ -1469,9 +1706,7 @@
             /覚えて(いますか|ますか)/.test(text)) {
           if (/名前/.test(text))
             return { kind: 'recall-name' };
-          var factWord = Object.keys(state.facts).filter(function (w) {
-            return text.indexOf(w) >= 0;
-          })[0];
+          var factWord = findFactKeyInText(state, text);
           if (factWord) return { kind: 'recall-fact', word: factWord };
           var gHit = entities.map(function (e) {
             return findGround(state, { entity: e });
@@ -1483,8 +1718,9 @@
 
         /* 相手の好みへの質問（ISSUES 課題3）: 主語が相手なら
            ピコの好みではなく覚えた likes から答える */
-        if (/(私|わたし|僕|ぼく)の好きな|私が好きなのは|わたしが好きなのは/.test(text) &&
-            types.indexOf('question') >= 0)
+        if (/(私|わたし|僕|ぼく)の好きな[^。！？!?]*?(何|なに|だっけ|ですか|？|\?)/
+              .test(text) ||
+            /(私|わたし|僕|ぼく)が好きなのは/.test(text))
           return { kind: 'partner-like-answer' };
 
         /* 行為として答えられる質問（ISSUES 課題1）:
@@ -1514,14 +1750,15 @@
           return { kind: 'probability-answer' };
         if (types.indexOf('question') >= 0 && /かな[？?]?$/.test(text) &&
             !/(何|なに|誰|だれ|どこ|いつ|なぜ|どうして)/.test(text))
-          return { kind: 'speculation-receive' };
+          return { kind: 'speculation-receive',
+                   entity: safeEntityOf(state, text, skeletons, entities) };
 
         /* 質問への答え */
         if (types.indexOf('question') >= 0 && mainSkel) {
           if (mainSkel.predicate.frame === 'know' && mainSkel.roles.ARG1 &&
               mainSkel.roles.ARG1.text) {
-            var thing = mainSkel.roles.ARG1.text;
-            if (state.facts[thing])
+            var thing = cleanDefinitionWord(mainSkel.roles.ARG1.text);
+            if (findFactKey(state, thing))
               return { kind: 'know-answer', thing: thing, known: true };
             return { kind: 'know-answer', thing: thing, known: true,
                      question: { expects: 'choice',
@@ -1547,7 +1784,8 @@
               : /なぜ|どうして/.test(text) ? 'reason' : 'what';
             var keys = entities.slice();
             Object.keys(state.facts).forEach(function (w) {
-              if (text.indexOf(w) >= 0 && keys.indexOf(w) < 0) keys.push(w);
+              if (text.indexOf(cleanDefinitionWord(w)) >= 0 &&
+                  keys.indexOf(w) < 0) keys.push(w);
             });
             state.profile.likes.forEach(function (w) {
               if (text.indexOf(w) >= 0 && keys.indexOf(w) < 0) keys.push(w);
@@ -1563,9 +1801,10 @@
             for (var qi = 0; qi < keys.length; qi++) {
               var qe = keys[qi];
               if (['私', 'あなた', 'ぼく', '僕'].indexOf(qe) >= 0) continue;
-              if (state.facts[qe])
-                return { kind: 'recall-answer', entity: qe,
-                         fact: state.facts[qe] };
+              var qFactKey = findFactKey(state, qe);
+              if (qFactKey)
+                return { kind: 'recall-answer', entity: qFactKey,
+                         fact: state.facts[qFactKey] };
               var qg = findGround(state, { entity: qe });
               if (qg) {
                 var slot = null, sk0 = qg.skeleton;
@@ -1645,7 +1884,8 @@
 
         /* 再言及の参照（ギャップ1） */
         for (var e = 0; e < entities.length; e++) {
-          if (entities[e].length < 2 || /(て|で|…)$/.test(entities[e]))
+          if (entities[e].length < 2 || /(て|で|…)$/.test(entities[e]) ||
+              !cleanEntityCandidate(entities[e]))
             continue;
           var g = findGround(state, { entity: entities[e] });
           var lm = lastMentioned(state, entities[e]);
@@ -1685,11 +1925,13 @@
             pushTopic(state, moveR.topic,
               { kind: moveR.kind, entities: entities }, effects);
           return { kind: 'receive-assert', skeleton: mainSkel,
-                   topicShift: topicShift, entity: entities[0] || null };
+                   topicShift: topicShift,
+                   entity: safeEntityOf(state, text, skeletons, entities) };
         }
         if (types.indexOf('emotion') >= 0) return { kind: 'empathize' };
         if (types.indexOf('ack') >= 0 || types.indexOf('fragment') >= 0)
-          return { kind: 'ack' };
+          return { kind: 'ack',
+                   entity: safeEntityOf(state, text, skeletons, entities) };
         if (mainSkel && mainSkel.needsRepair)
           return { kind: 'repair', word: entities[0] || text,
                    question: { expects: 'definition', text: text + 'って何？' } };
@@ -1824,16 +2066,29 @@
               ? '話題は' + stack.join('→') + 'と移ってきて、今は「' +
                 stack[stack.length - 1] + '」の話だね。'
               : '';
-            if (!items.length)
+            var parts = items.map(function (it) {
+              return summaryTextOf(state, it);
+            }).filter(function (x, i, a) {
+              return x && a.indexOf(x) === i;
+            });
+            var likes = state.profile.likes.map(function (l) {
+              return l.replace(/^[はがもを]+/, '');
+            }).filter(Boolean);
+            if (likes.length && !parts.some(function (p) {
+                  return likes.some(function (l) {
+                    return p.indexOf(l) >= 0;
+                  });
+                }))
+              parts.push(likes[0] + 'が好きなこと');
+            if (!parts.length)
               return path || 'まだ何も話してないよ。これから話そう。';
-            return 'うん、' + path + items.map(function (it) {
-              /* 崩れた骨格は生成せず元の文で要約する（課題5） */
-              return safeGenerate(it.skeleton, it.text) || it.text;
-            }).join('。それから、') + '。そんな話をしてたよ。';
+            return 'うん、' + path + parts.join('。それから、') +
+              '。そんな話をしてたよ。';
           }
           case 'recall-fact':
-            return 'うん、覚えてるよ。「' + plan.word + '」は「' +
-              state.facts[plan.word] + '」だよ。';
+            return 'うん、覚えてるよ。「' +
+              cleanDefinitionWord(plan.word) + '」は「' +
+              cleanDefinitionText(state.facts[plan.word]) + '」だよ。';
           case 'recall-name':
             return state.profile.userName
               ? 'うん、覚えてるよ。' + state.profile.userName + 'さんだね。'
@@ -1889,8 +2144,12 @@
             return 'うん、覚えておくよ。';
           }
           case 'request-explain': {
-            var w = entities.filter(function (e) { return state.facts[e]; })[0];
-            return w ? '「' + w + '」は「' + state.facts[w] + '」だよ。'
+            var w = findFactKeyInText(state, text) ||
+              entities.map(function (e) {
+                return findFactKey(state, e);
+              }).filter(Boolean)[0];
+            return w ? '「' + cleanDefinitionWord(w) + '」は「' +
+                       cleanDefinitionText(state.facts[w]) + '」だよ。'
                      : 'ごめん、それはまだ知らないんだ。教えてくれる？';
           }
           case 'request-decline':
@@ -1910,6 +2169,11 @@
               'うーん、どうかなあ。分からないけど、気になるね。',
               'そうかもしれないね。どうなるかな。']);
           case 'speculation-receive':
+            if (plan.entity)
+              return pickVariant(state, [
+                'うん、' + plan.entity + 'の話だね。それで？',
+                'へえ、' + plan.entity + 'のことだね。',
+                'そうかもね。' + plan.entity + 'かあ。']);
             return pickVariant(state, [
               'そうかもね。それで？',
               'うん、そんな気がするね。',
@@ -1954,15 +2218,41 @@
               ? '話は変わるけど、'
               : pickVariant(state, ['なるほど、', 'そっか、', 'へえ、'],
                             text.length);
-            return head + (gen2 ? gen2 + 'んだね。' : 'そうなんだね。') +
+            if (gen2)
+              return head + gen2 + 'んだね。' +
+                (state.verbosity === 0
+                  ? '' : followUpQuestion(state, entities[0]));
+            /* 復唱できない骨格でも、安全な実体で内容に触れる。
+               好みは部分復唱（夕顔の巻が好き）まで行う。 */
+            var ent = plan.entity;
+            if (ent && plan.skeleton &&
+                plan.skeleton.predicate.frame === 'like' &&
+                /好き/.test(text))
+              return head + ent + 'が好きなんだね。' +
+                (state.verbosity === 0
+                  ? '' : followUpQuestion(state, null));
+            if (ent && /(血圧|塩分|腰|肩|目|病院|整体|健康診断|疲れ|痛み)/
+                  .test(ent + text))
+              return head + ent + 'の話だね。大丈夫？';
+            if (ent)
+              return head + ent + 'の話だね。' +
+                (state.verbosity === 0
+                  ? '' : followUpQuestion(state, null));
+            return head + 'そうなんだね。' +
               (state.verbosity === 0
-                ? '' : followUpQuestion(state,
-                    gen2 ? entities[0] : currentTopic(state)));
+                ? '' : followUpQuestion(state, currentTopic(state)));
           }
           case 'empathize':
             return 'そうなんだ。無理しないでね。';
           case 'ack':
             acceptGround(state, 'user');
+            if (plan.entity && /好き/.test(text))
+              return 'へえ、' + plan.entity + 'が好きなんだね。';
+            if (plan.entity)
+              return pickVariant(state, [
+                'うん、' + plan.entity + 'の話だね。それで？',
+                'へえ、' + plan.entity + 'のことだね。',
+                'うんうん、' + plan.entity + 'だね。']);
             return pickVariant(state, ['うん、聞いてるよ。', 'うんうん。',
                                        'そっか。', 'へえ。',
                                        'うん、それで？']);
@@ -2062,7 +2352,8 @@
            isTopicKeyword: isTopicKeyword,
            topicProposalOf: topicProposalOf,
            pendingObligation: pendingObligation,
-           echoSafe: echoSafe,
+           echoSafe: echoSafe, safeEntityOf: safeEntityOf,
+           findFactKey: findFactKey, summaryMaterial: summaryMaterial,
            topicStack: { push: pushTopic, pop: popTopic,
                          current: currentTopic,
                          returnTarget: topicReturnTarget,
