@@ -37,7 +37,7 @@
       topicStack: [],    // {topic,sinceTurn,lastTurn,entities,kind,parent}
       topicHistory: [],  // {topic,turn,event:push|pop|return|subtopic}
       working: { entities: [], lastOwn: null, lastConfirmTurn: -99,
-                 rephraseCount: 0, lastTopic: null },
+                 rephraseCount: 0, lastTopic: null, lastQuestionTurn: -99 },
       history: [],
     };
   }
@@ -76,7 +76,7 @@
       return false;
     var gen = Skeleton.generate(skel);
     if (!gen) return false;
-    if (/(だんだ|はるだ|てだんだ|でしょうかんだ|言われま|されまを|あらへん|ながらだ)/
+    if (/(だんだ|はるだ|てだんだ|でしょうかんだ|言われま|されまを|あらへん|ながらだ|話を戻すと|きまを|ますだ$|と好きです$)/
         .test(gen)) return false;
     return true;
   }
@@ -104,6 +104,15 @@
         !/^(あ|は)/.test(entity) && !/(まだ|って|の好きな)/.test(entity))
       variants.splice(2, 0, entity + 'はどうだった？');
     return pickVariant(state, variants);
+  }
+  /* 質問頻度の予算: 深掘り質問は少なくとも2ターン空ける。
+     毎返答が質問だと相手のアジェンダを遮り、即興回答で膨らむ
+     （知識教師ラリーで質問97回）。義務質問・想起質問は対象外。 */
+  function maybeFollowUp(state, entity) {
+    if (state.verbosity === 0) return '';
+    var last = state.working.lastQuestionTurn;
+    if (typeof last === 'number' && state.turn - last < 2) return '';
+    return followUpQuestion(state, entity);
   }
   /* 安全な実体キーワード（次課題1）: 骨格が崩れて復唱できない時も、
      内容に触れる受け止めができるよう、表面・スロットから
@@ -224,6 +233,8 @@
     return hits[0] || null;
   }
   function present(state, text, source, skel) {
+    if (Skeleton.stripDiscoursePrefix)
+      text = Skeleton.stripDiscoursePrefix(text);
     var item = { text: text, turn: state.turn, source: source,
       skeleton: skel ? clone(skel) : null,
       entities: entitiesOf(skel), canonical: canonicalOf(skel),
@@ -306,21 +317,27 @@
       var key = g.canonical || text.replace(/[\s、。…]/g, '');
       if (seen[key]) return;
       seen[key] = true;
-      var score = 2 * idx / Math.max(1, live.length) -
+      /* 直近性を強め、話題・好み・教示ボーナスは合計に上限を付ける。
+         上限が無いと「山小屋のカレー」のような好み＋話題の命題が
+         要約のたびに選ばれ、直近の訂正・出来事が落ちる。 */
+      var score = 3 * idx / Math.max(1, live.length) -
         (g.ungrounded ? 0.5 : 0);
       var ents = (g.entities || []).map(cleanEntityCandidate).filter(Boolean);
+      var bonus = 0;
       if (topic && (text.indexOf(topic) >= 0 || ents.indexOf(topic) >= 0))
-        score += 1;
+        bonus += 1;
       state.topicStack.forEach(function (t) {
-        if (text.indexOf(t.topic) >= 0) score += 0.5;
+        if (text.indexOf(t.topic) >= 0) bonus += 0.3;
       });
       state.profile.likes.forEach(function (like) {
-        if (text.indexOf(like) >= 0) score += 1;
+        if (text.indexOf(like) >= 0) bonus += 0.6;
       });
       Object.keys(state.facts).forEach(function (w) {
-        if (text.indexOf(cleanDefinitionWord(w)) >= 0) score += 1;
+        if (text.indexOf(cleanDefinitionWord(w)) >= 0) bonus += 0.6;
       });
-      if (g.skeleton && echoSafe(g.skeleton)) score += 1;
+      score += Math.min(bonus, 1.2);
+      if (g.corrected) score += 2;
+      if (g.skeleton && echoSafe(g.skeleton)) score += 0.5;
       if (g.skeleton && g.skeleton.act === 'teach') score += 0.5;
       if (/…$/.test(text) || text.length < 5) score -= 1;
       if (text.length > 42) score -= 1;
@@ -328,12 +345,18 @@
     });
     scored.sort(function (a, b) { return b.score - a.score; });
     var chosen = [], usedEntities = {};
-    scored.forEach(function (s) {
-      if (chosen.length >= 3) return;
-      var mainEnt = s.entities[0];
-      if (mainEnt && usedEntities[mainEnt] && chosen.length >= 2) return;
-      chosen.push(s);
-      s.entities.forEach(function (e) { usedEntities[e] = true; });
+    /* 実体の重なる材料は後回しにして、要約の話題を散らす。
+       訂正材料だけは重なっても優先する。 */
+    [false, true].forEach(function (allowOverlap) {
+      scored.forEach(function (s) {
+        if (chosen.length >= 3 || chosen.indexOf(s) >= 0) return;
+        var overlap = s.entities.some(function (e) {
+          return usedEntities[e];
+        });
+        if (overlap && !allowOverlap && !s.item.corrected) return;
+        chosen.push(s);
+        s.entities.forEach(function (e) { usedEntities[e] = true; });
+      });
     });
     return chosen.sort(function (a, b) { return a.idx - b.idx; })
       .map(function (s) { return s.item; });
@@ -343,7 +366,7 @@
     var gen = safeGenerate(item.skeleton, null);
     if (gen) return gen;
     var text = String(item.text || '').trim()
-      .replace(/^(えっと|あのね|あの|あ|ねえ)[、\s]*/, '')
+      .replace(/^(話を戻すと|さっきの話だけど|えっと|あのね|あの|あ|ねえ)[、\s]*/, '')
       .replace(/[。…]+$/, '').trim();
     /* 断片原文はそのまま列挙せず、安全な実体の言及に整える */
     if (/…|、/.test(item.text) || text.length < 8 ||
@@ -415,7 +438,8 @@
   }
   function pushTopic(state, topic, opts, effects) {
     opts = opts || {};
-    if (!topic) return null;
+    topic = cleanTopicName(topic);
+    if (!topic || !isTopicKeyword(topic)) return null;
     var top = state.topicStack[state.topicStack.length - 1];
     if (top && top.topic === topic) {
       top.lastTurn = state.turn;
@@ -511,10 +535,11 @@
      cleanTopicKeyword / isTopicKeyword が門番）。 */
   function cleanTopicName(t) {
     return String(t || '').trim()
-      .replace(/^(ところで|さて|あのね|えっと|そういえば|あ)[、\s]*/, '')
+      .replace(/^(話を戻すと|さっきの話だけど|ところで|さて|あのね|えっと|そういえば|あ)[、\s]*/, '')
       .replace(/^(今日|明日|昨日|今朝|今夜)は/, '')
       .replace(/^[はがをにへと]/, '')
-      .replace(/^の/, '').trim();
+      .replace(/^の/, '')
+      .replace(/の話$/, '').trim();
   }
   /* 話題キーワードの正規化: 言い淀み・文末の曖昧化を落とし、
      「旅行の話…かな」->「旅行」、「今日は天気」->「天気」。 */
@@ -537,6 +562,17 @@
     if (!v || v.length > 16) return false;
     if (/[、。！？!?…]/.test(v)) return false;
     if (/じゃなくて|ではなく|違う|ちがう/.test(v)) return false;
+    /* 時間語・談話動詞・汎用語は話題ではない
+       （昨夜／戻す／話 がスタックに積まれた知識教師ラリー） */
+    if (/^(今日|明日|昨日|昨夜|今朝|今夜|今晩|来月|今月|先月|先週|来週|去年|今年|来年|普段|さっき|あとで|朝|夜|話|こと|もの|感じ|ところ|戻す|戻る|話す|言う|思う|好き|楽しみ)$/.test(v))
+      return false;
+    if (/^(話を戻す|話に戻る)/.test(v)) return false;
+    /* 様態・属性の断片は話題ではない（冷たくて気持ち／黒糖味） */
+    if (/(くて|て気持ち|てうれしい|て楽しい)/.test(v)) return false;
+    if (/味$/.test(v)) return false;
+    if (/^(辛口|甘口|濃口|薄口)$/.test(v)) return false;
+    if (/^(気持ち|冷たい|暖かい|暑い|寒い|うれしい|楽しい|忙しい)$/.test(v))
+      return false;
     if (/(て|で|した|します|ました|です|ます|だった|でしょう|かな|かも|かった|しい|くない|たい|する|している|けど|けれど)$/.test(v))
       return false;
     if (/(は|が|を|に|へ|と|も)[^はがをにへとも]{2,}/.test(v) &&
@@ -600,6 +636,7 @@
     if (text.indexOf(top.topic) >= 0) {
       var cand2 = entities.map(cleanTopicName).filter(function (e) {
         return e && e !== top.topic && e.length >= 2 && e.length <= 16 &&
+               isTopicKeyword(e) &&
                top.topic.indexOf(e) < 0 && e.indexOf(top.topic) < 0;
       })[0];
       if (cand2) return { topic: cand2, kind: 'subtopic' };
@@ -1384,6 +1421,14 @@
           if (like && !/^(話|こと|もの|感じ|ところ)$/.test(like) &&
               !/味$/.test(like) && state.profile.likes.indexOf(like) < 0)
             state.profile.likes.push(like);
+          /* 並列「星空と温泉が好き」: comitative 側も好みとして覚える */
+          var com = s.modifiers && s.modifiers.comitative;
+          if (com && com.text) {
+            var like2 = cleanEntityCandidate(com.text);
+            if (like2 && !/味$/.test(like2) &&
+                state.profile.likes.indexOf(like2) < 0)
+              state.profile.likes.push(like2);
+          }
         }
       });
 
@@ -1450,6 +1495,8 @@
       if (lintResult.fixes.length)
         effects.push({ type: 'lint', fixes: lintResult.fixes.map(
           function (f) { return f.rule; }) });
+
+      if (/[？?]/.test(reply)) state.working.lastQuestionTurn = state.turn;
 
       /* --- 自分の発話を状態へ登録（自己拘束の本体） --- */
       var ownSkeletons = Skeleton.analyze(reply);
@@ -2142,6 +2189,19 @@
                   });
                 }))
               parts.push(likes[0] + 'が好きなこと');
+            /* 約束は要約から落とさない（材料選択の偏り対策） */
+            var openC = state.commitments.filter(function (c) {
+              return c.status === 'open';
+            }).slice(-1)[0];
+            if (openC) {
+              var cText = String(openC.text || '')
+                .replace(/^(話を戻すと|ところで)[、\s]*/, '')
+                .replace(/[。！？!?]+$/, '');
+              if (cText && !parts.some(function (p) {
+                    return p.indexOf(cText.slice(0, 8)) >= 0;
+                  }))
+                parts.push('約束の「' + cText + '」');
+            }
             if (!parts.length)
               return path || 'まだ何も話してないよ。これから話そう。';
             return 'うん、' + path + parts.join('。それから、') +
@@ -2267,7 +2327,7 @@
             acceptGround(state, 'pico');
             return gen + 'んだね。' +
               (style.distress || state.verbosity === 0
-                ? '' : followUpQuestion(state, entities[0]));
+                ? '' : maybeFollowUp(state, entities[0]));
           }
           case 'receive-assert': {
             acceptGround(state, 'pico');
@@ -2283,7 +2343,7 @@
             if (gen2)
               return head + gen2 + 'んだね。' +
                 (state.verbosity === 0
-                  ? '' : followUpQuestion(state, entities[0]));
+                  ? '' : maybeFollowUp(state, entities[0]));
             /* 復唱できない骨格でも、安全な実体で内容に触れる。
                好みは部分復唱（夕顔の巻が好き）まで行う。 */
             var ent = plan.entity;
@@ -2292,17 +2352,17 @@
                 /好き/.test(text))
               return head + ent + 'が好きなんだね。' +
                 (state.verbosity === 0
-                  ? '' : followUpQuestion(state, null));
+                  ? '' : maybeFollowUp(state, null));
             if (ent && /(血圧|塩分|腰|肩|目|病院|整体|健康診断|疲れ|痛み)/
                   .test(ent + text))
               return head + ent + 'の話だね。大丈夫？';
             if (ent)
               return head + ent + 'の話だね。' +
                 (state.verbosity === 0
-                  ? '' : followUpQuestion(state, null));
+                  ? '' : maybeFollowUp(state, null));
             return head + 'そうなんだね。' +
               (state.verbosity === 0
-                ? '' : followUpQuestion(state, currentTopic(state)));
+                ? '' : maybeFollowUp(state, currentTopic(state)));
           }
           case 'empathize':
             return 'そうなんだ。無理しないでね。';
@@ -2370,6 +2430,7 @@
         if (state.profile.exchanges === 0) {
           state.working.lastOwn = { text: 'あなたの名前を教えて？',
             planKind: 'greeting', skeleton: null, turn: 0 };
+          state.working.lastQuestionTurn = 0;
           addObligation(state, { expects: 'name', question: 'あなたの名前は？' });
           return 'はじめまして。ぼくはピコ、言葉の骨格で考える小さなロボットだよ。' +
             '話しかけたり、教えてくれたり、言葉でほめたり叱ったりしてね。' +
@@ -2377,6 +2438,7 @@
         }
         state.working.lastOwn = { text: '今日はどんな話をしようか？',
           planKind: 'greeting', skeleton: null, turn: state.turn };
+        state.working.lastQuestionTurn = state.turn;
         if (!state.obligations.some(function (o) {
               return o.status === 'open' && o.expects === 'topic';
             }))

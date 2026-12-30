@@ -81,7 +81,10 @@ c3.userTurn('ひできです');
 c3.userTurn('映画'); /* discharge topic, follow-up obligation */
 c3.userTurn('かっこいいところ'); /* detail */
 r = c3.userTurn('昨日、京都に行ったんだ');
-ok(/[？?]$/.test(r.text.trim()), 'echo asks a question: ' + r.text);
+/* 質問頻度予算: 直前ターンが修復質問なら深掘りは休む */
+ok(!/[？?]$/.test(r.text.trim()), 'echo rests after question turn: ' + r.text);
+r = c3.userTurn('今日は現場でした');
+ok(/[？?]$/.test(r.text.trim()), 'echo asks a question after rest: ' + r.text);
 ok(c3.view().obligations.length >= 1, 'question registered as obligation');
 
 /* --- 義務優先の解釈 --- */
@@ -467,5 +470,48 @@ c27.userTurn('天気は晴れです'); c27.userTurn('お茶を飲みました');
 r = c27.userTurn('山の空気は冷たくて気持ちいいです');
 ok(r.plan.kind !== 'recall-reference', 'repeated exact utterance not recall-reference: '+r.plan.kind);
 ok(typeof c27.view().groundLive === 'number', 'view exposes groundLive count');
+
+/* 次課題: 話題汚染・質問頻度・復唱表面・要約偏り */
+var c28 = F.createController();
+c28.greeting(); c28.userTurn('アオイと申します');
+c28.userTurn('山の話をいたしましょうか');
+c28.userTurn('ところで、星空の話をしよう');
+r = c28.userTurn('話を戻すと、星空が好きです');
+ok(c28.view().topicStack.every(function(t){return ['戻す','昨夜','山の話'].indexOf(t.topic)<0;}),
+   'topic stack not contaminated by discourse/time: '+JSON.stringify(c28.view().topicStack));
+ok(r.text.indexOf('戻すが好き') < 0, 'echo excludes discourse prefix: '+r.text);
+r = c28.userTurn('話を戻すと、昨夜は流れ星を見ました');
+ok(c28.view().topicStack.every(function(t){return t.topic!=='昨夜'&&t.topic!=='戻す';}),
+   'time word not pushed as subtopic');
+ok(r.text.indexOf('話を戻すと見た') < 0, 'echo surface clean of prefix: '+r.text);
+c28.userTurn('星空と温泉が好きです');
+ok(c28.view().likes.indexOf('星空')>=0 && c28.view().likes.indexOf('温泉')>=0,
+   'coordination likes both remembered: '+c28.view().likes);
+r = c28.userTurn('無事に帰ってきました');
+ok(r.text.indexOf('帰ってきまを') < 0, 'masu stem echo absent: '+r.text);
+r = c28.userTurn('雨の日は家で地図を眺めます');
+ok(r.text.indexOf('眺めますだ') < 0 && r.text.indexOf('眺めますなんだ') < 0,
+   'polite clause copula echo absent: '+r.text);
+/* 質問頻度: 連続主張で毎回は質問しない */
+var c29 = F.createController();
+c29.greeting(); c29.userTurn('タクヤです'); c29.userTurn('映画');
+var qCount = 0;
+['昨日、京都に行ったんだ','今日は現場でした','来月、北海道へ行きます',
+ '昼食は味噌ラーメンでした','休みは釣りです','飛行機は苦手です'].forEach(function(t){
+  if (/[？?]/.test(c29.userTurn(t).text)) qCount++;
+});
+ok(qCount <= 3, 'follow-up question budget: '+qCount+'/6');
+/* 要約: 約束と訂正を落とさず、接頭句を出さない */
+var c30 = F.createController();
+c30.greeting(); c30.userTurn('アオイと申します'); c30.userTurn('山の話をしましょう');
+c30.userTurn('山小屋のカレーが好きです');
+c30.userTurn('話を戻すと、昨日は車山に行きました');
+c30.userTurn('話を戻すと、すみません、車山ではなく霧ヶ峰でした');
+c30.userTurn('今度、温泉まんじゅうを持ってくるね');
+r = c30.userTurn('何の話をしていましたか');
+ok(r.text.indexOf('話を戻すと') < 0, 'summary excludes discourse prefix: '+r.text);
+ok(r.text.indexOf('霧ヶ峰') >= 0, 'summary keeps corrected material: '+r.text);
+ok(r.text.indexOf('温泉まんじゅう') >= 0, 'summary keeps commitment: '+r.text);
+
 
 console.log('foundation.test.js: ' + n + ' assertions passed');

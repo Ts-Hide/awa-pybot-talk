@@ -769,6 +769,22 @@
         roles.ARG1.case === 'を')
       w.push('like-object-case');
     if (/と言われ|よう言われ/.test(surface)) w.push('reported-passive');
+    /* 並列「星空と温泉が好き」の と が comitative に化けた形:
+       生成すると「温泉が星空と好き」と語順が崩れるので復唱しない */
+    if (skel.predicate.frame === 'like' && skel.modifiers &&
+        skel.modifiers.comitative)
+      w.push('coordination-as-comitative');
+    /* ます語幹の断片が目的語に残る形: 帰ってきま をした */
+    Object.keys(roles).forEach(function (k) {
+      var r = roles[k];
+      if (r && r.text && /(きま|しま|みま|りま|ちま)$/.test(r.text))
+        w.push('masu-stem-role');
+    });
+    /* 丁寧な動詞節がコピュラ補部に飲まれる形:
+       雨の日は家で地図を眺めます だ */
+    if (skel.predicate.frame === 'copula' && roles.ARG1 &&
+        /(ます|ました|ません)$/.test(roles.ARG1.text || ''))
+      w.push('polite-clause-copula');
     /* 〜ながら読むつもりです: 連用節がコピュラ補部に飲まれる */
     if (skel.predicate.frame === 'copula' && roles.ARG1 &&
         /ながら$/.test(roles.ARG1.text || ''))
@@ -814,8 +830,17 @@
     return skel;
   }
 
+  /* 談話接頭句（話を戻すと、等）は命題の一部ではない。
+     骨格・実体・復唱へ混入させないため解析前に落とす。
+     純粋な戻り発話（内容なし）はそのまま残す。 */
+  function stripDiscoursePrefix(text) {
+    return String(text || '').replace(
+      /^(?:話を戻すと|話に戻ると|さっきの話だけど|前の話だけど|元の話に戻ると|もとの話に戻ると)[、,]\s*(?=.+)/, '');
+  }
+
   /* analyze(text, parserResult?) -> [skeleton per clause] */
   function analyze(text, parserResult, opts) {
+    text = stripDiscoursePrefix(text);
     if (/それとも/.test(String(text || ''))) return [analyzeOne(text, opts)];
     var sentences = null;
     if (parserResult && parserResult.sentences) {
@@ -1035,6 +1060,7 @@
     canonical: canonical, repairQuestion: repairQuestion,
     learnFrom: learnFrom, registerFrame: registerFrame,
     parseWarnings: parseWarnings,
+    stripDiscoursePrefix: stripDiscoursePrefix,
     learnWordClass: learnWordClass, toStateAct: toStateAct,
     LEXICON: LEXICON, NOUN_CLASS: NOUN_CLASS, ACTS: ACTS,
   };
