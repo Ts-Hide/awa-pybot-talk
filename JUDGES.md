@@ -55,9 +55,16 @@
 
 ## 限界
 
-- 現状、アンサンブルのカードは表示と評価用で、foundation の
-  応答生成は内部で再解析する（投票結果で応答は変わらない）。
-  次段は投票actを状態機械へ注入するIFの追加。
+- ~~アンサンブルのカードは表示と評価用~~ → 2026-12-30 配線済み：
+  投票カードを `foundation.userTurn(text,{injected})` へ注入し、
+  応答は投票結果で決まる（内部再解析なし）。義務優先順位は
+  foundation の `pendingObligation`（最後に開いた義務）が正本で
+  AnswerJudge も同じ義務を見る。RepairJudge 発火時は義務を
+  mismatch に数えず聞き返し（repair-clarify）へ回し、判定機の
+  不一致で margin が小さい場合は act 確認（judge-clarify）。
+  act 投票者が1人のとき margin は null（全員一致に見せない）。
+  咲琴25ターン再実行：返答差分はターン4〜6の3件
+  （`sakikoto_judges_rally_v2.txt`、`test/sakikoto-judges-rally.js`）。
 - 埋め込みは意味の近さであって文法構造ではない。スロットの
   正しさ（ARGの入れ替わり）は判定できない。
 - プロトタイプ例文の選び方で判定が寄る。例文は教師であり、

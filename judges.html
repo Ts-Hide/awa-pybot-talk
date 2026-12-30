@@ -94,7 +94,9 @@
       (r.combined.disagree?' <span class="badge warn">判定機が不一致</span>':'')+
       (r.ambiguous?' <span class="badge warn">曖昧→修復候補</span>':'')+
       '<br>述語 '+(c.predicate?esc(c.predicate.lemma):'?')+
-      ' ／ margin '+r.combined.margin.toFixed(2)+'</div>';
+      ' ／ margin '+(r.combined.margin==null
+        ? '—（act投票者'+r.combined.voters+'人・単独）'
+        : r.combined.margin.toFixed(2))+'</div>';
     return h;
   }
   function renderState(){
@@ -103,19 +105,18 @@
       '</b><br>名前 <b>'+esc(v.userName||'（未）')+'</b> 話題 <b>'+esc(v.lastTopic||'（未）')+
       '</b><br>義務 '+v.obligations.length+'件 ／ 共通基盤 '+v.commonGround.length+'件';
   }
-  function pending(){
-    var v=controller.view();
-    return v.obligations.length?{expects:v.obligations[0].expects,
-      options:v.obligations[0].options,question:v.obligations[0].question}:null;
-  }
+  /* 義務優先順位は foundation が正本（最後に開いた義務）。
+     以前は obligations[0]（最古）を見ており内部判定とずれていた。 */
+  function pending(){ return controller.pending(); }
   addMsg('ピコ',controller.greeting(),'pico'); renderState();
 
   document.getElementById('f').addEventListener('submit',function(ev){
     ev.preventDefault();
     var text=input.value.trim(); if(!text)return; input.value='';
-    ensemble.judge(text,{pending:pending()}).then(function(r){
+    ensemble.judge(text,{controller:controller}).then(function(r){
       addMsg('あなた',text,'you',votesHtml(r));
-      var reply=controller.userTurn(text);
+      /* 投票カードを注入: 応答は投票結果で決まる（内部再解析なし） */
+      var reply=controller.userTurn(text,{injected:r});
       addMsg('ピコ',reply.text,'pico');
       renderState();
     });

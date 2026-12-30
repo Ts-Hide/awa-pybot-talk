@@ -95,7 +95,8 @@
       var v = Foundation.validateAnswer(pending, skeletonsOf(text), text);
       return { judge: this.name, label: v ? v.verdict : 'unaddressed',
         confidence: v && v.verdict === 'match' ? 0.9 : 0.6,
-        alternatives: [], detail: '義務 expects=' + pending.expects };
+        alternatives: [], detail: '義務 expects=' + pending.expects +
+          (pending.question ? '「' + pending.question + '」' : '') };
     } };
   var RuleTopicJudge = { name: 'RuleTopicJudge', weight: 0.5,
     judge: function (text) {
@@ -165,11 +166,17 @@
     var ranked = topOf(scores);
     var disagree = actVotes.length > 1 &&
       actVotes.some(function (v) { return v.label !== actVotes[0].label; });
-    var margin = ranked.length > 1 ? ranked[0].score - ranked[1].score : 1;
+    /* 単独投票では margin は定義できない（1.000 と表示すると
+       「全員一致」に見える誤解を招く）。null で正直に出す。 */
+    var singleVoter = actVotes.length <= 1;
+    var margin = singleVoter ? null
+      : (ranked.length > 1 ? ranked[0].score - ranked[1].score : null);
     return { act: ranked[0] ? ranked[0].label : 'unknown',
       score: ranked[0] ? ranked[0].score : 0,
       runnerUp: ranked[1] || null, margin: margin,
-      disagree: disagree, ambiguous: disagree && margin < 0.25 };
+      voters: actVotes.length, singleVoter: singleVoter,
+      disagree: disagree,
+      ambiguous: disagree && margin !== null && margin < 0.25 };
   }
 
   function createEnsemble(opts) {
@@ -186,6 +193,12 @@
       /* judge(text, ctx) -> Promise<{votes, combined, card, ambiguous}> */
       judge: function (text, ctx) {
         ctx = ctx || {};
+        /* 義務優先順位は foundation が正本。controller を渡せば
+           AnswerJudge は controller.pending()（最後に開いた義務）を
+           使い、foundation 内部判定と必ず同じ義務を見る。 */
+        if (ctx.pending === undefined && ctx.controller &&
+            ctx.controller.pending)
+          ctx = Object.assign({}, ctx, { pending: ctx.controller.pending() });
         return Promise.all(judges.map(function (j) {
           return Promise.resolve()
             .then(function () { return j.judge(text, ctx); })
@@ -196,14 +209,21 @@
             });
         })).then(function (votes) {
           var combined = combineActVotes(votes);
-          var skel = skeletonsOf(text)[0] || null;
+          var all = skeletonsOf(text);
+          var skel = all[0] || null;
           var card = skel ? JSON.parse(JSON.stringify(skel)) : null;
           if (card && combined.act !== card.act && !combined.ambiguous) {
             card.actRule = card.act; card.act = combined.act;
             card.actCorrectedBy = 'ensemble';
           }
+          /* 注入用: 投票カードを先頭に据えた全骨格列。
+             foundation.userTurn(text, {injected: result}) で
+             応答がこのカードで決まる（内部再解析なし）。 */
+          var skeletons = card
+            ? [card].concat(JSON.parse(JSON.stringify(all.slice(1)))) : [];
           var repair = votes.filter(function (v) { return v.judge === 'RepairJudge'; })[0];
           return { votes: votes, combined: combined, card: card,
+            skeletons: skeletons,
             ambiguous: combined.ambiguous || (repair && repair.label === 'repair') };
         });
       },

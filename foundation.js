@@ -366,7 +366,13 @@
                distress: state.stats.mood <= 35 };
     }
 
-    function userTurn(rawText) {
+    /* opts.injected (judges ensemble): {card, skeletons, combined,
+       votes, ambiguous} — the voted card IS the interpretation;
+       the user utterance is not re-parsed internally. RepairJudge /
+       ambiguity signals in the injection drive clarification. */
+    function userTurn(rawText, opts) {
+      opts = opts || {};
+      var injected = opts.injected || null;
       var text = String(rawText || '').trim();
       state.turn++; state.profile.exchanges++;
       bump({ energy: -1, curiosity: 1 });
@@ -375,7 +381,21 @@
       expireGround(state, effects);
 
       var parsed = Parser.parse(text);
-      var skeletons = Skeleton.analyze(text);
+      var skeletons;
+      if (injected && injected.skeletons && injected.skeletons.length)
+        skeletons = clone(injected.skeletons);
+      else if (injected && injected.card)
+        skeletons = [clone(injected.card)];
+      else
+        skeletons = Skeleton.analyze(text);
+      var repairVote = injected && (injected.votes || []).filter(function (v) {
+        return v.judge === 'RepairJudge'; })[0];
+      var judgeRepair = !!(repairVote && repairVote.label === 'repair');
+      var judgeAmbiguous = !!(injected && injected.combined &&
+                              injected.combined.ambiguous);
+      if (injected) effects.push({ type: 'judge-injected',
+        act: injected.combined ? injected.combined.act : skeletons[0].act,
+        repair: judgeRepair, ambiguous: judgeAmbiguous });
       var pending = pendingObligation(state);
       var verdict = validateAnswer(pending, skeletons, text);
       var acts = mapActs(state, skeletons, text, pending);
@@ -388,7 +408,12 @@
 
       /* --- 義務への答え処理（自己拘束） --- */
       var answered = null;
-      if (pending && verdict) {
+      /* RepairJudge 発火時は「答えが悪い」のではなく「読めていない」。
+         義務への mismatch として数えず、聞き返しへ回す（義務は残す）。 */
+      if (judgeRepair && pending)
+        effects.push({ type: 'obligation-suspended-repair', id: pending.id,
+                       expects: pending.expects });
+      if (pending && verdict && !judgeRepair) {
         if (verdict.verdict === 'match' || verdict.verdict === 'partial' ||
             verdict.verdict === 'declined') {
           discharge(state, pending, effects, verdict.verdict);
@@ -547,6 +572,21 @@
         var style = styleOf();
 
         if (types.indexOf('repair-request') >= 0) return { kind: 'rephrase' };
+        /* RepairJudge -> 聞き返し（修復）。義務の mismatch より先に
+           「読めていない」ことを相手に伝えて言い直しを促す。 */
+        if (judgeRepair)
+          return { kind: 'repair-clarify', surface: text,
+                   question: { expects: 'free',
+                     text: 'もう少し詳しく教えてくれる？',
+                     meta: { auto: true, repair: true } } };
+        /* 判定機の不一致で margin が小さい -> act 確認の聞き返し */
+        if (judgeAmbiguous && injected.combined.runnerUp)
+          return { kind: 'judge-clarify',
+                   act: injected.combined.act,
+                   runnerUp: injected.combined.runnerUp.label,
+                   question: { expects: 'confirm',
+                     text: 'ごめん、今のは確認させて？',
+                     meta: { judgeAmbiguous: true, surface: text } } };
         if (correction)
           return { kind: corrected ? 'accept-correction' : 'correction-unclear',
                    corrected: corrected,
@@ -863,6 +903,10 @@
             return 'ごめんね。' + (last ? last.text.split('。')[0] : '') +
               'ってことだよ。';
           }
+          case 'repair-clarify':
+            return 'ごめん、今の話はうまく読めなかった。もう少し詳しく教えてくれる？';
+          case 'judge-clarify':
+            return 'ごめん、今のは確認させて？そのまま聞いて大丈夫？';
           case 'accept-correction':
             return 'あ、ごめん。「' + plan.corrected.after + '」だね。直しておくよ。';
           case 'correction-unclear':
@@ -1067,6 +1111,9 @@
 
     return {
       userTurn: userTurn,
+      /* 義務優先順位の正本は pendingObligation（最後に開いた義務）。
+         AnswerJudge 等の外部判定機もこれを使うこと。 */
+      pending: function () { return pendingObligation(state); },
       greeting: function () {
         if (state.profile.exchanges === 0) {
           state.working.lastOwn = { text: 'あなたの名前を教えて？',
@@ -1108,6 +1155,7 @@
   return { createController: createController, createState: createState,
            PRESET_LEARNED: PRESET_LEARNED,
            deserialize: deserialize, validateAnswer: validateAnswer,
+           pendingObligation: pendingObligation,
            queries: { recentGround: recentGround, findGround: findGround,
                       groundSummary: groundSummary,
                       lastMentioned: lastMentioned, resolveZero: resolveZero } };

@@ -1,0 +1,206 @@
+咲琴×ピコ 会話ラリー v2（judges投票カード注入＋foundation、Node実行）
+条件: 前回 sakikoto_judges_rally.txt と同じ咲琴発話25ターン・同じ順序。
+変更: (1)投票カード注入 (2)義務優先順位統一 (3)RepairJudge→聞き返し。
+判定機: 規則6種のみ。埋め込み判定機はVMからCDN到達不可のため未使用。
+
+ピコ: はじめまして。ぼくはピコ、言葉の骨格で考える小さなロボットだよ。話しかけたり、教えてくれたり、言葉でほめたり叱ったりしてね。まず、あなたの名前を教えて？
+
+--- ターン 1/25 ---
+咲琴: 咲琴と申します。よろしくお願いしますね
+［投票］RuleActJudge=assert(0.70) / PredicateJudge=do(0.70) / SlotJudge=filled(0.80) / AnswerJudge=unaddressed(0.60) / RuleTopicJudge=申(0.70) / RepairJudge=ok(0.80)
+［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
+ピコ: こんにちは。今日はどんな話をしようか？
+［plan］greeting ［effects］[{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"obligation-unaddressed","id":1,"streak":1},{"type":"obligation-added","expects":"topic"}]
+［状態］名前=（未） 話題=（未） 義務=[{"expects":"name","question":"あなたの名前は？","attempts":0},{"expects":"topic","question":"今日はどんな話をしようか？","options":null,"attempts":0}] facts={} likes=[] commitments=0 ground=0 stats={"mood":60,"affection":30,"energy":79,"curiosity":61}
+
+--- ターン 2/25 ---
+咲琴: 源氏物語の話をいたしましょうか
+［投票］RuleActJudge=offer(0.85) / PredicateJudge=do(0.85) / SlotJudge=filled(0.80) / AnswerJudge=match(0.90) / RuleTopicJudge=源氏物語の話(0.70) / RepairJudge=ok(0.80)
+［結合］act=offer margin=null(単独投票) disagree=false ambiguous=false
+ピコ: ありがとう、お願いしてもいい？助かるなあ。
+［plan］offer-accept ［effects］[{"type":"judge-injected","act":"offer","repair":false,"ambiguous":false},{"type":"obligation-discharged","id":2,"expects":"topic","how":"match"},{"type":"obligation-added","expects":"yesno"},{"type":"commitment-added","kind":"offer"}]
+［状態］名前=（未） 話題=いた 義務=[{"expects":"name","question":"あなたの名前は？","attempts":0},{"expects":"yesno","question":"ありがとう、お願いしてもいい？","options":null,"attempts":0}] facts={} likes=[] commitments=1 ground=0 stats={"mood":60,"affection":30,"energy":78,"curiosity":62}
+
+--- ターン 3/25 ---
+咲琴: 今朝、桐壺の巻を読み返していたのです
+［投票］RuleActJudge=assert(0.85) / PredicateJudge=returnThing(0.85) / SlotJudge=filled(0.80) / AnswerJudge=mismatch(0.60) / RuleTopicJudge=桐壺の巻(0.70) / RepairJudge=ok(0.80)
+［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
+ピコ: ごめん、聞き方が悪かったかな。ありがとう、お願いしてもいい？
+［plan］re-ask ［effects］[{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"obligation-mismatch","id":3,"attempts":1},{"type":"topic-shift","entities":["読み","桐壺の巻","今朝"]}]
+［状態］名前=（未） 話題=いた 義務=[{"expects":"name","question":"あなたの名前は？","attempts":0},{"expects":"yesno","question":"ありがとう、お願いしてもいい？","options":null,"attempts":1}] facts={} likes=[] commitments=1 ground=0 stats={"mood":60,"affection":30,"energy":77,"curiosity":63}
+
+--- ターン 4/25 ---
+咲琴: 光源氏の母の、儚い美しさが心に残ります
+［投票］RuleActJudge=assert(0.20) / PredicateJudge=unknown(0.20) / SlotJudge=sparse(0.80) / AnswerJudge=mismatch(0.60) / RuleTopicJudge=unknown(0.30) / RepairJudge=repair(0.75)
+［結合］act=assert margin=null(単独投票) disagree=false ambiguous=true
+ピコ: ごめん、今の話はうまく読めなかった。もう少し詳しく教えてくれる？
+［plan］repair-clarify ［effects］[{"type":"judge-injected","act":"assert","repair":true,"ambiguous":false},{"type":"obligation-suspended-repair","id":3,"expects":"yesno"},{"type":"obligation-added","expects":"free"}]
+［状態］名前=（未） 話題=いた 義務=[{"expects":"name","question":"あなたの名前は？","attempts":0},{"expects":"yesno","question":"ありがとう、お願いしてもいい？","options":null,"attempts":1},{"expects":"free","question":"もう少し詳しく教えてくれる？","options":null,"attempts":0}] facts={} likes=[] commitments=1 ground=0 stats={"mood":60,"affection":30,"energy":76,"curiosity":64}
+
+--- ターン 5/25 ---
+咲琴: お茶を淹れながら読むのが、私の楽しみです
+［投票］RuleActJudge=assert(0.70) / PredicateJudge=copula(0.70) / SlotJudge=filled(0.80) / AnswerJudge=match(0.90) / RuleTopicJudge=お茶を淹れながら読むのが私の楽しみ(0.70) / RepairJudge=ok(0.80)
+［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
+ピコ: お茶を淹れながら読むのが私の楽しみですんだね。もっと聞かせて？
+［plan］echo-assert ［effects］[{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"obligation-discharged","id":5,"expects":"free","how":"match"},{"type":"topic-shift","entities":["お茶を淹れながら読むのが私の楽しみ"]},{"type":"obligation-added","expects":"free"}]
+［状態］名前=（未） 話題=お茶を淹れながら読むのが私の楽しみ 義務=[{"expects":"name","question":"あなたの名前は？","attempts":0},{"expects":"yesno","question":"ありがとう、お願いしてもいい？","options":null,"attempts":1},{"expects":"free","question":"もっと聞かせて？","options":null,"attempts":0}] facts={} likes=[] commitments=1 ground=3 stats={"mood":60,"affection":30,"energy":75,"curiosity":65}
+
+--- ターン 6/25 ---
+咲琴: 抹茶も好きですが、普段はほうじ茶を飲みます
+［投票］RuleActJudge=assert(0.60) / PredicateJudge=drink(0.60) / SlotJudge=ambiguous(0.45) / AnswerJudge=match(0.90) / RuleTopicJudge=抹茶(0.70) / RepairJudge=ok(0.80)
+［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
+ピコ: 話は変わるけど、抹茶もすが好きで飲みますんだね。もっと聞かせて？
+［plan］receive-assert ［effects］[{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"obligation-discharged","id":6,"expects":"free","how":"match"},{"type":"topic-shift","entities":["抹茶","す","好き","普段"]},{"type":"obligation-added","expects":"free"}]
+［状態］名前=（未） 話題=抹茶 義務=[{"expects":"name","question":"あなたの名前は？","attempts":0},{"expects":"yesno","question":"ありがとう、お願いしてもいい？","options":null,"attempts":1},{"expects":"free","question":"もっと聞かせて？","options":null,"attempts":0}] facts={} likes=[] commitments=1 ground=4 stats={"mood":60,"affection":30,"energy":74,"curiosity":66}
+
+--- ターン 7/25 ---
+咲琴: 昨日は近くの川沿いを散歩しました
+［投票］RuleActJudge=assert(0.70) / PredicateJudge=stroll(0.70) / SlotJudge=filled(0.80) / AnswerJudge=match(0.90) / RuleTopicJudge=近くの川沿い(0.70) / RepairJudge=ok(0.80)
+［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
+ピコ: 昨日は近くの川沿いを散歩しましたんだね。もっと聞かせて？
+［plan］echo-assert ［effects］[{"type":"obligation-expired","id":1,"expects":"name"},{"type":"grounding-expired","text":"咲琴と申します。よろしくお願いしますね"},{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"obligation-discharged","id":7,"expects":"free","how":"match"},{"type":"topic-shift","entities":["近くの川沿い","昨日"]},{"type":"obligation-added","expects":"free"}]
+［状態］名前=（未） 話題=近くの川沿い 義務=[{"expects":"yesno","question":"ありがとう、お願いしてもいい？","options":null,"attempts":1},{"expects":"free","question":"もっと聞かせて？","options":null,"attempts":0}] facts={} likes=[] commitments=1 ground=5 stats={"mood":60,"affection":30,"energy":73,"curiosity":67}
+
+--- ターン 8/25 ---
+咲琴: 桜のつぼみが、少しふくらんでいましたよ
+［投票］RuleActJudge=assert(0.60) / PredicateJudge=exist(0.60) / SlotJudge=ambiguous(0.45) / AnswerJudge=match(0.90) / RuleTopicJudge=桜のつぼみ(0.70) / RepairJudge=ok(0.80)
+［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
+ピコ: 話は変わるけど、桜のつぼみが少しふくらんでいましたんだね。もっと聞かせて？
+［plan］receive-assert ［effects］[{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"obligation-discharged","id":8,"expects":"free","how":"match"},{"type":"topic-shift","entities":["桜のつぼみ","少しふくらん"]},{"type":"obligation-added","expects":"free"}]
+［状態］名前=（未） 話題=桜のつぼみ 義務=[{"expects":"yesno","question":"ありがとう、お願いしてもいい？","options":null,"attempts":1},{"expects":"free","question":"もっと聞かせて？","options":null,"attempts":0}] facts={} likes=[] commitments=1 ground=6 stats={"mood":60,"affection":30,"energy":72,"curiosity":68}
+
+--- ターン 9/25 ---
+咲琴: あら、私の名前は咲琴です。覚えてくださいね
+［投票］RuleActJudge=assert(0.85) / PredicateJudge=copula(0.85) / SlotJudge=filled(0.80) / AnswerJudge=match(0.90) / RuleTopicJudge=あら私の名前(0.70) / RepairJudge=ok(0.80)
+［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
+ピコ: うん、覚えておくよ。
+［plan］request-memorize ［effects］[{"type":"obligation-expired","id":3,"expects":"yesno"},{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"obligation-discharged","id":9,"expects":"free","how":"match"},{"type":"topic-shift","entities":["あら私の名前","咲琴"]}]
+［状態］名前=咲琴 話題=あら私の名前 義務=[] facts={} likes=[] commitments=1 ground=6 stats={"mood":60,"affection":30,"energy":71,"curiosity":69}
+
+--- ターン 10/25 ---
+咲琴: 春は、物語の中でも心が動く季節ですね
+［投票］RuleActJudge=assert(0.85) / PredicateJudge=copula(0.85) / SlotJudge=filled(0.80) / AnswerJudge=no-obligation(0.50) / RuleTopicJudge=春(time)(0.70) / RepairJudge=ok(0.80)
+［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
+ピコ: 春は物語の中でも心が動く季節ですんだね。もっと聞かせて？
+［plan］echo-assert ［effects］[{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"topic-shift","entities":["春","物語の中でも心が動く季節"]},{"type":"obligation-added","expects":"free"}]
+［状態］名前=咲琴 話題=あら私の名前 義務=[{"expects":"free","question":"もっと聞かせて？","options":null,"attempts":0}] facts={} likes=[] commitments=1 ground=8 stats={"mood":60,"affection":30,"energy":70,"curiosity":70}
+
+--- ターン 11/25 ---
+咲琴: 源氏物語では、夕顔の巻が好きです
+［投票］RuleActJudge=assert(0.60) / PredicateJudge=like(0.60) / SlotJudge=ambiguous(0.45) / AnswerJudge=match(0.90) / RuleTopicJudge=は夕顔の巻(0.70) / RepairJudge=ok(0.80)
+［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
+ピコ: 話は変わるけど、は夕顔の巻が源氏物語で好きですんだね。もっと聞かせて？
+［plan］receive-assert ［effects］[{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"obligation-discharged","id":10,"expects":"free","how":"match"},{"type":"topic-shift","entities":["は夕顔の巻","源氏物語"]},{"type":"obligation-added","expects":"free"}]
+［状態］名前=咲琴 話題=は夕顔の巻 義務=[{"expects":"free","question":"もっと聞かせて？","options":null,"attempts":0}] facts={} likes=["は夕顔の巻"] commitments=1 ground=8 stats={"mood":60,"affection":30,"energy":69,"curiosity":71}
+
+--- ターン 12/25 ---
+咲琴: 夕顔とは、光源氏が愛した儚い女性のことです
+［投票］RuleActJudge=teach(0.85) / PredicateJudge=copula(0.85) / SlotJudge=filled(0.80) / AnswerJudge=match(0.90) / RuleTopicJudge=夕顔(0.70) / RepairJudge=ok(0.80)
+［結合］act=teach margin=null(単独投票) disagree=false ambiguous=false
+ピコ: 「夕顔」は「光源氏が愛した儚い女性のこと」だね。覚えたよ、ありがとう。
+［plan］learned ［effects］[{"type":"judge-injected","act":"teach","repair":false,"ambiguous":false},{"type":"obligation-discharged","id":11,"expects":"free","how":"match"},{"type":"learned","word":"夕顔"},{"type":"topic-shift","entities":["夕顔","光源氏が愛した儚い女性のこと"]}]
+［状態］名前=咲琴 話題=夕顔 義務=[] facts={"夕顔":"光源氏が愛した儚い女性のこと"} likes=["は夕顔の巻"] commitments=1 ground=8 stats={"mood":63,"affection":30,"energy":68,"curiosity":74}
+
+--- ターン 13/25 ---
+咲琴: 夕顔って覚えていますか？
+［投票］RuleActJudge=question(0.70) / PredicateJudge=remember(0.70) / SlotJudge=filled(0.80) / AnswerJudge=no-obligation(0.50) / RuleTopicJudge=夕顔って(0.70) / RepairJudge=ok(0.80)
+［結合］act=question margin=null(単独投票) disagree=false ambiguous=false
+ピコ: うん、覚えておくよ。
+［plan］request-memorize ［effects］[{"type":"judge-injected","act":"question","repair":false,"ambiguous":false}]
+［状態］名前=咲琴 話題=夕顔 義務=[] facts={"夕顔":"光源氏が愛した儚い女性のこと"} likes=["は夕顔の巻"] commitments=1 ground=8 stats={"mood":63,"affection":30,"energy":67,"curiosity":75}
+
+--- ターン 14/25 ---
+咲琴: すごいですね、よく覚えていました
+［投票］RuleActJudge=praise(0.85) / PredicateJudge=praise(0.85) / SlotJudge=sparse(0.80) / AnswerJudge=no-obligation(0.50) / RuleTopicJudge=unknown(0.30) / RepairJudge=ok(0.80)
+［結合］act=praise margin=null(単独投票) disagree=false ambiguous=false
+ピコ: えへへ、ありがとう。うれしいよ。
+［plan］praise ［effects］[{"type":"judge-injected","act":"praise","repair":false,"ambiguous":false}]
+［状態］名前=咲琴 話題=夕顔 義務=[] facts={"夕顔":"光源氏が愛した儚い女性のこと"} likes=["は夕顔の巻"] commitments=1 ground=8 stats={"mood":71,"affection":35,"energy":66,"curiosity":76}
+
+--- ターン 15/25 ---
+咲琴: 私は図書館で働いています
+［投票］RuleActJudge=assert(0.85) / PredicateJudge=work(0.85) / SlotJudge=filled(0.80) / AnswerJudge=no-obligation(0.50) / RuleTopicJudge=私(person)(0.70) / RepairJudge=ok(0.80)
+［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
+ピコ: 私は図書館で働いておりますんだね。もっと聞かせて？
+［plan］echo-assert ［effects］[{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"topic-shift","entities":["私","図書館"]},{"type":"obligation-added","expects":"free"}]
+［状態］名前=咲琴 話題=夕顔 義務=[{"expects":"free","question":"もっと聞かせて？","options":null,"attempts":0}] facts={"夕顔":"光源氏が愛した儚い女性のこと"} likes=["は夕顔の巻"] commitments=1 ground=8 stats={"mood":71,"affection":35,"energy":65,"curiosity":77}
+
+--- ターン 16/25 ---
+咲琴: 休みの日は、写本の写真を眺めたりします
+［投票］RuleActJudge=assert(0.85) / PredicateJudge=do(0.85) / SlotJudge=filled(0.80) / AnswerJudge=match(0.90) / RuleTopicJudge=休みの日(0.70) / RepairJudge=ok(0.80)
+［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
+ピコ: 休みの日は写本の写真を眺めたりしますんだね。もっと聞かせて？
+［plan］echo-assert ［effects］[{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"obligation-discharged","id":12,"expects":"free","how":"match"},{"type":"topic-shift","entities":["休みの日","写本の写真","眺めたり"]},{"type":"obligation-added","expects":"free"}]
+［状態］名前=咲琴 話題=休みの日 義務=[{"expects":"free","question":"もっと聞かせて？","options":null,"attempts":0}] facts={"夕顔":"光源氏が愛した儚い女性のこと"} likes=["は夕顔の巻"] commitments=1 ground=8 stats={"mood":71,"affection":35,"energy":64,"curiosity":78}
+
+--- ターン 17/25 ---
+咲琴: 今夜は雨の音を聞きながら、若紫の巻を読むつもりです
+［投票］RuleActJudge=teach(0.75) / PredicateJudge=copula(0.75) / SlotJudge=filled(0.80) / AnswerJudge=match(0.90) / RuleTopicJudge=今夜(0.70) / RepairJudge=ok(0.80)
+［結合］act=teach margin=null(単独投票) disagree=false ambiguous=false
+ピコ: 話は変わるけど、今夜は雨の音を聞きながらだんだね。もっと聞かせて？
+［plan］receive-assert ［effects］[{"type":"judge-injected","act":"teach","repair":false,"ambiguous":false},{"type":"obligation-discharged","id":13,"expects":"free","how":"match"},{"type":"topic-shift","entities":["今夜","雨の音を聞きながら","若紫の巻を読むつもり"]},{"type":"obligation-added","expects":"free"}]
+［状態］名前=咲琴 話題=今夜 義務=[{"expects":"free","question":"もっと聞かせて？","options":null,"attempts":0}] facts={"夕顔":"光源氏が愛した儚い女性のこと"} likes=["は夕顔の巻"] commitments=1 ground=8 stats={"mood":71,"affection":35,"energy":63,"curiosity":79}
+
+--- ターン 18/25 ---
+咲琴: 若紫とは、のちに紫の上となる少女のことです
+［投票］RuleActJudge=teach(0.85) / PredicateJudge=copula(0.85) / SlotJudge=filled(0.80) / AnswerJudge=match(0.90) / RuleTopicJudge=若紫(0.70) / RepairJudge=ok(0.80)
+［結合］act=teach margin=null(単独投票) disagree=false ambiguous=false
+ピコ: 「若紫」は「のちに紫の上となる少女のこと」だね。覚えたよ、ありがとう。
+［plan］learned ［effects］[{"type":"grounding-expired","text":"夕顔とは、光源氏が愛した儚い女性のことです"},{"type":"judge-injected","act":"teach","repair":false,"ambiguous":false},{"type":"obligation-discharged","id":14,"expects":"free","how":"match"},{"type":"learned","word":"若紫"},{"type":"topic-shift","entities":["若紫","のちに紫の上となる少女のこと"]}]
+［状態］名前=咲琴 話題=若紫 義務=[] facts={"夕顔":"光源氏が愛した儚い女性のこと","若紫":"のちに紫の上となる少女のこと"} likes=["は夕顔の巻"] commitments=1 ground=8 stats={"mood":74,"affection":35,"energy":62,"curiosity":82}
+
+--- ターン 19/25 ---
+咲琴: 私の好きな巻は何でしたか？
+［投票］RuleActJudge=question(0.85) / PredicateJudge=copula(0.85) / SlotJudge=filled(0.80) / AnswerJudge=no-obligation(0.50) / RuleTopicJudge=私の好きな巻(0.70) / RepairJudge=ok(0.80)
+［結合］act=question margin=null(単独投票) disagree=false ambiguous=false
+ピコ: ぼくは言葉を覚えるのが好きだよ。
+［plan］like-answer ［effects］[{"type":"judge-injected","act":"question","repair":false,"ambiguous":false}]
+［状態］名前=咲琴 話題=若紫 義務=[] facts={"夕顔":"光源氏が愛した儚い女性のこと","若紫":"のちに紫の上となる少女のこと"} likes=["は夕顔の巻"] commitments=1 ground=8 stats={"mood":74,"affection":35,"energy":61,"curiosity":83}
+
+--- ターン 20/25 ---
+咲琴: 昨日はどこを散歩しましたか？
+［投票］RuleActJudge=question(0.70) / PredicateJudge=stroll(0.70) / SlotJudge=filled(0.80) / AnswerJudge=no-obligation(0.50) / RuleTopicJudge=どこ(0.70) / RepairJudge=ok(0.80)
+［結合］act=question margin=null(単独投票) disagree=false ambiguous=false
+ピコ: 近くの川沿いだよ。前に話してたね。
+［plan］recall-answer ［effects］[{"type":"judge-injected","act":"question","repair":false,"ambiguous":false}]
+［状態］名前=咲琴 話題=若紫 義務=[] facts={"夕顔":"光源氏が愛した儚い女性のこと","若紫":"のちに紫の上となる少女のこと"} likes=["は夕顔の巻"] commitments=1 ground=8 stats={"mood":74,"affection":35,"energy":60,"curiosity":84}
+
+--- ターン 21/25 ---
+咲琴: 違うのです、昨日は川沿いではなく、神社の庭を散歩しました
+［投票］RuleActJudge=assert(0.70) / PredicateJudge=differ(0.70) / SlotJudge=sparse(0.80) / AnswerJudge=no-obligation(0.50) / RuleTopicJudge=unknown(0.30) / RepairJudge=ok(0.80)
+［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
+ピコ: ごめん、どこが違った？教えてくれる？
+［plan］correction-unclear ［effects］[{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"correction-unclear"},{"type":"obligation-added","expects":"free"}]
+［状態］名前=咲琴 話題=若紫 義務=[{"expects":"free","question":"どこが違った？","options":null,"attempts":0}] facts={"夕顔":"光源氏が愛した儚い女性のこと","若紫":"のちに紫の上となる少女のこと"} likes=["は夕顔の巻"] commitments=1 ground=8 stats={"mood":74,"affection":35,"energy":59,"curiosity":85}
+
+--- ターン 22/25 ---
+咲琴: 明日も川沿いを一緒に散歩しませんか
+［投票］RuleActJudge=invitation(0.70) / PredicateJudge=stroll(0.70) / SlotJudge=filled(0.80) / AnswerJudge=match(0.90) / RuleTopicJudge=も川沿い(0.70) / RepairJudge=ok(0.80)
+［結合］act=invitation margin=null(単独投票) disagree=false ambiguous=false
+ピコ: いいね、行こう！楽しみだなあ。約束として覚えておくよ。
+［plan］invitation-accept ［effects］[{"type":"judge-injected","act":"invitation","repair":false,"ambiguous":false},{"type":"obligation-discharged","id":15,"expects":"free","how":"match"},{"type":"commitment-added","kind":"invitation"}]
+［状態］名前=咲琴 話題=若紫 義務=[] facts={"夕顔":"光源氏が愛した儚い女性のこと","若紫":"のちに紫の上となる少女のこと"} likes=["は夕顔の巻"] commitments=2 ground=8 stats={"mood":78,"affection":35,"energy":58,"curiosity":86}
+
+--- ターン 23/25 ---
+咲琴: その前に、ほうじ茶を淹れて差し上げますね
+［投票］RuleActJudge=fragment(0.45) / PredicateJudge=fragment(0.45) / SlotJudge=sparse(0.80) / AnswerJudge=no-obligation(0.50) / RuleTopicJudge=unknown(0.30) / RepairJudge=ok(0.80)
+［結合］act=fragment margin=null(単独投票) disagree=false ambiguous=false
+ピコ: うん、聞いてるよ。
+［plan］ack ［effects］[{"type":"judge-injected","act":"fragment","repair":false,"ambiguous":false}]
+［状態］名前=咲琴 話題=若紫 義務=[] facts={"夕顔":"光源氏が愛した儚い女性のこと","若紫":"のちに紫の上となる少女のこと"} likes=["は夕顔の巻"] commitments=2 ground=8 stats={"mood":78,"affection":35,"energy":57,"curiosity":87}
+
+--- ターン 24/25 ---
+咲琴: 何の話をしていましたか？
+［投票］RuleActJudge=question(0.85) / PredicateJudge=exist(0.85) / SlotJudge=filled(0.80) / AnswerJudge=no-obligation(0.50) / RuleTopicJudge=何の話(0.70) / RepairJudge=ok(0.80)
+［結合］act=question margin=null(単独投票) disagree=false ambiguous=false
+ピコ: うん、私は図書館で働いております。それから、休みの日は写本の写真を眺めたりします。それから、今夜は雨の音を聞きながらだ。そんな話をしてたよ。
+［plan］summary ［effects］[{"type":"grounding-expired","text":"若紫とは、のちに紫の上となる少女のことです"},{"type":"judge-injected","act":"question","repair":false,"ambiguous":false}]
+［状態］名前=咲琴 話題=若紫 義務=[] facts={"夕顔":"光源氏が愛した儚い女性のこと","若紫":"のちに紫の上となる少女のこと"} likes=["は夕顔の巻"] commitments=2 ground=8 stats={"mood":78,"affection":35,"energy":56,"curiosity":88}
+
+--- ターン 25/25 ---
+咲琴: また明日、続きをお話ししましょう
+［投票］RuleActJudge=invitation(0.85) / PredicateJudge=do(0.85) / SlotJudge=filled(0.80) / AnswerJudge=no-obligation(0.50) / RuleTopicJudge=また明日続き(0.70) / RepairJudge=ok(0.80)
+［結合］act=invitation margin=null(単独投票) disagree=false ambiguous=false
+ピコ: いいね、行こう！楽しみだなあ。約束として覚えておくよ。
+［plan］invitation-accept ［effects］[{"type":"judge-injected","act":"invitation","repair":false,"ambiguous":false},{"type":"commitment-added","kind":"invitation"}]
+［状態］名前=咲琴 話題=若紫 義務=[] facts={"夕顔":"光源氏が愛した儚い女性のこと","若紫":"のちに紫の上となる少女のこと"} likes=["は夕顔の巻"] commitments=3 ground=8 stats={"mood":82,"affection":35,"energy":55,"curiosity":89}

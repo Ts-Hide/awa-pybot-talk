@@ -3,6 +3,7 @@
 'use strict';
 const assert = require('assert');
 const J = require('../judges.js');
+const F = require('../foundation.js');
 
 let n = 0;
 function ok(cond, msg) { assert.ok(cond, msg); n++; }
@@ -45,6 +46,67 @@ function ok(cond, msg) { assert.ok(cond, msg); n++; }
     '(' + Math.round(ev.accuracy * 100) + '%)');
   ev.rows.filter(r => !r.ok).forEach(r =>
     console.log('  NG', r.text, r.gold, '->', r.pred));
+
+  /* --- margin: 単独投票では null（全員一致に見せない） --- */
+  ok(r1.combined.margin === null && r1.combined.singleVoter === true &&
+     r1.combined.voters === 1, 'single voter margin is null');
+  ok(r4.combined.margin !== null && r4.combined.voters === 2,
+     'two voters have a real margin');
+
+  /* --- 1. 投票カード注入: 応答が投票 act で決まる --- */
+  const c1 = F.createController(); c1.greeting();
+  const inj = await both.judge('咲琴と申します', { controller: c1 });
+  ok(inj.combined.act === 'greeting' && inj.combined.ambiguous,
+     'embedding wins vote but margin small -> ambiguous');
+  ok(inj.skeletons[0] === inj.card, 'skeletons head is voted card');
+  const repAmb = c1.userTurn('咲琴と申します', { injected: inj });
+  ok(repAmb.plan.kind === 'judge-clarify',
+     'ambiguous vote becomes clarification, got ' + repAmb.plan.kind);
+  /* 明確な投票カード（act 修正済み）を注入すると応答がそれで決まる */
+  const c1c = F.createController(); c1c.greeting();
+  const card = JSON.parse(JSON.stringify(inj.card));
+  card.actRule = card.act; card.act = 'greeting';
+  card.actCorrectedBy = 'ensemble';
+  const rep1 = c1c.userTurn('咲琴と申します', { injected: {
+    card, skeletons: [card],
+    combined: { act: 'greeting', ambiguous: false, margin: 0.5, voters: 2 },
+    votes: inj.votes } });
+  ok(rep1.plan.kind === 'greeting',
+     'injected greeting act drives greeting plan, got ' + rep1.plan.kind);
+  ok(rep1.effects.some(e => e.type === 'judge-injected'),
+     'injection recorded in effects');
+  const c1b = F.createController(); c1b.greeting();
+  const rep1b = c1b.userTurn('咲琴と申します'); /* 注入なし=従来 */
+  ok(rep1b.plan.kind !== 'greeting', 'without injection rule miss remains');
+
+  /* --- 2. 義務優先順位の統一: AnswerJudge は最後の義務を見る --- */
+  const c2 = F.createController(); c2.greeting(); /* name 義務 */
+  const g = await rule.judge('こんにちは', { controller: c2 });
+  c2.userTurn('こんにちは', { injected: g }); /* topic 義務が追加される */
+  ok(c2.pending() && c2.pending().expects === 'topic',
+     'foundation pending is latest (topic), not oldest (name)');
+  const rAns = await rule.judge('好きな食べ物', { controller: c2 });
+  const ans2 = rAns.votes.find(v => v.judge === 'AnswerJudge');
+  ok(/expects=topic/.test(ans2.detail),
+     'AnswerJudge sees same obligation as foundation: ' + ans2.detail);
+  ok(ans2.label === 'match', 'keyword matches topic obligation');
+
+  /* --- 3. RepairJudge -> 聞き返し、義務 mismatch に数えない --- */
+  const c3 = F.createController(); c3.greeting();
+  const before = c3.pending();
+  const rRep = await rule.judge('光源氏の母の、儚い美しさが心に残ります',
+                                { controller: c3 });
+  ok(rRep.votes.find(v => v.judge === 'RepairJudge').label === 'repair',
+     'repair judge fires on unknown predicate');
+  const rep3 = c3.userTurn('光源氏の母の、儚い美しさが心に残ります',
+                           { injected: rRep });
+  ok(rep3.plan.kind === 'repair-clarify',
+     'repair signal becomes clarification, got ' + rep3.plan.kind);
+  ok(/詳しく教えて/.test(rep3.text), 'clarification asks for more detail');
+  ok(before.attempts === 0 && before.status === 'open',
+     'pending obligation not penalized as mismatch');
+  ok(rep3.effects.some(e => e.type === 'obligation-suspended-repair'),
+     'suspension recorded');
 
   console.log('judges.test.js: ' + n + ' assertions passed');
 })().catch(e => { console.error(e); process.exit(1); });
