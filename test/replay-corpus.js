@@ -89,7 +89,7 @@ const PLAN_CATEGORY = {
   'count': 'assert', 'accept-correction': 'ack', 'correction-unclear': 'question',
   'probability-answer': 'assert', 'self-state-answer': 'assert',
   'capability-answer': 'assert', 'opinion-answer': 'assert',
-  'howto-answer': 'assert', 'unknown-answer': 'assert', 'confirm-yes': 'ack', 'speculation-receive': 'ack',
+  'howto-answer': 'assert', 'unknown-answer': 'assert', 'copula-answer': 'assert', 'confirm-yes': 'ack', 'speculation-receive': 'ack',
   'drop-obligation': 'ack',
 };
 

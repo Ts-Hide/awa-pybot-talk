@@ -620,7 +620,45 @@ r = c39.userTurn('どうすれば上手になりますか？');
 eq(r.plan.kind, 'howto-answer', 'howto q');
 ok(r.text.indexOf('どうすれば上手のこと') < 0, 'howto entity clean: '+r.text);
 eq(c39.userTurn('近くに駅はありますか？').plan.kind, 'unknown-answer', 'exist unknown q');
-eq(c39.userTurn('明日は休みですか？').plan.kind, 'unknown-answer', 'yesno unknown q');
+eq(c39.userTurn('明日は休みですか？').plan.kind, 'copula-answer', 'copula yesno schedule q');
 eq(c39.userTurn('ゾルトラークって何？').plan.kind, 'learn-ask', 'unknown word still learn-ask');
+
+
+/* teacher2 課題: ます語幹汚染・likes汎用・小話題・コピュラyesno */
+var c40 = F.createController();
+c40.greeting(); c40.userTurn('ウミです'); c40.userTurn('パンの話');
+r = c40.userTurn('無事に焼けました');
+ok(r.text.indexOf('焼けま') < 0, 'masu stem not echoed: ' + r.text);
+r = c40.userTurn('話を戻すと、昨日は窯を温めました');
+ok(c40.view().topicStack.every(function (t) {
+  return t.topic.indexOf('温めま') < 0;
+}), 'masu stem not topic: ' + JSON.stringify(c40.view().topicStack));
+r = c40.userTurn('仕事はパン職人です');
+ok(c40.view().topicStack.every(function (t) { return t.topic !== '仕事'; }),
+   'compound mention does not push subtopic 仕事');
+c40.userTurn('塩パンが好きです');
+c40.userTurn('パンと海が好きです');
+c40.userTurn('あんパンが好きです');
+ok(c40.view().likes.indexOf('パン') < 0,
+   'generic like パン not stored beside specifics: ' + c40.view().likes);
+ok(c40.view().likes.indexOf('塩パン') >= 0 &&
+   c40.view().likes.indexOf('あんパン') >= 0, 'specific likes kept');
+r = c40.userTurn('私の好きな食べ物は何だっけ');
+ok(r.text.indexOf('塩パンとあんパン') >= 0 &&
+   r.text.indexOf('塩パンとパン') < 0, 'food recall no generic: ' + r.text);
+eq(c40.userTurn('あなたは学生ですか？').plan.kind, 'copula-answer',
+   'self-role copula q');
+r = c40.userTurn('これはパンですか？');
+eq(r.plan.kind, 'copula-answer', 'demonstrative copula q');
+ok(r.text.indexOf('見えない') >= 0, 'demonstrative honest: ' + r.text);
+eq(c40.userTurn('彼は先生ですか？').plan.subtype, 'third-person',
+   'third person copula q');
+eq(c40.userTurn('今日はいい天気ですか？').plan.subtype, 'weather-schedule',
+   'weather copula q');
+eq(c40.userTurn('それは本当ですか？').plan.subtype, 'truth',
+   'truth copula q');
+r = c40.userTurn('何の話をしてたっけ');
+ok(r.text.indexOf('仕事→') < 0 && r.text.indexOf('→仕事') < 0,
+   'summary path no non-subtopic entity: ' + r.text);
 
 console.log('foundation.test.js: ' + n + ' assertions passed');

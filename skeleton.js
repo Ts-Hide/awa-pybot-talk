@@ -641,7 +641,14 @@
         skel.modifiers.manner = ref(advTail[2], null);
         t = advTail[1];
       }
-      if (t === '一緒' && ph.particle === 'に') { skel.modifiers.comitative = ref(t, 'に'); return; }
+      if (t === '一緒' && ph.particle === 'に') {
+        /* 友達と一緒に: 共格は友達、一緒には様態。単独の
+           一緒に は従来どおり comitative として保持する。 */
+        if (skel.modifiers.comitative)
+          skel.modifiers.manner = ref('一緒に', null);
+        else skel.modifiers.comitative = ref(t, 'に');
+        return;
+      }
       if (TIME_WORDS.indexOf(t) >= 0 && (ph.particle === 'は' || ph.particle === 'に' || !ph.particle)) {
         skel.modifiers.time = ref(t, ph.particle); return;
       }
@@ -665,7 +672,9 @@
           if (['上手','下手','得意','苦手','静か','丁寧'].indexOf(t) >= 0)
             skel.modifiers.manner = ref(t, 'に');
           else if (MASU_STEMS[t]) skel.modifiers.purpose = ref(t, 'に');
-          else if (NOUN_CLASS[t] === 'time') skel.modifiers.time = ref(t, 'に');
+          else if (NOUN_CLASS[t] === 'time' ||
+                   /(誕生日|記念日|休日|祝日)$/.test(t))
+            skel.modifiers.time = ref(t, 'に');
           else if (!skel.roles.ARG2) skel.roles.ARG2 = ref(t, 'に');
           else skel.modifiers.goal = ref(t, 'に');
           break;
@@ -676,7 +685,10 @@
         case 'から':
           skel.modifiers.source = ref(t, 'から'); break;
         case 'と':
-          skel.modifiers.comitative = ref(t, 'と'); break;
+          /* 仕事のあと: あと の と は格助詞ではない */
+          if (/のあ$/.test(t)) skel.modifiers.time = ref(t + 'と', null);
+          else skel.modifiers.comitative = ref(t, 'と');
+          break;
         case 'も':
           if (!skel.roles.ARG0) skel.roles.ARG0 = ref(t, 'も');
           else skel.modifiers.also = ref(t, 'も');
@@ -868,10 +880,19 @@
     if (skel.predicate.frame === 'like' && skel.modifiers &&
         skel.modifiers.comitative)
       w.push('coordination-as-comitative');
-    /* ます語幹の断片が目的語に残る形: 帰ってきま をした */
+    /* ます語幹の断片が役割に残る形: 帰ってきま をした /
+       無事に焼けました -> ARG1「焼けま」+した /
+       窯を温めました -> ARG0「温めま」+した。
+       未知動詞の丁寧過去が「語幹+ま+した」に割れた形で、
+       復唱・実体・話題のどれにも使えない。 */
     Object.keys(roles).forEach(function (k) {
       var r = roles[k];
-      if (r && r.text && /(きま|しま|みま|りま|ちま)$/.test(r.text))
+      if (!r || !r.text || r.zero) return;
+      if (/(きま|しま|みま|りま|ちま|けま|めま|べま|てま|でま|ねま|れま|せま|げま|ぎま|にま|びま|いま)$/.test(r.text) &&
+          (surface.indexOf(r.text + 'した') >= 0 ||
+           surface.indexOf(r.text + 'します') >= 0 ||
+           surface.indexOf(r.text + 'ました') >= 0 ||
+           skel.predicate.frame === 'do'))
         w.push('masu-stem-role');
     });
     /* 丁寧な動詞節がコピュラ補部に飲まれる形:
@@ -937,6 +958,15 @@
     return w.filter(function (x, i) { return w.indexOf(x) === i; });
   }
   function markParseWarnings(skel) {
+    /* 通っている同形: 学校へ通っている（通う・ARG2へ）と
+       道を通っている（通る・ARG1を）は格で切り分ける。 */
+    if (skel && skel.predicate && skel.predicate.frame === 'pass' &&
+        skel.roles && skel.roles.ARG2 && skel.roles.ARG2.text &&
+        !(skel.roles.ARG1 && skel.roles.ARG1.text && !skel.roles.ARG1.zero)) {
+      skel.predicate = { lemma: '通う', frame: 'commute',
+                         surface: skel.predicate.surface };
+      if (skel.roles.ARG1 && skel.roles.ARG1.zero) delete skel.roles.ARG1;
+    }
     var w = parseWarnings(skel);
     if (w.length) {
       skel.parseWarnings = w;

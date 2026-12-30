@@ -48,7 +48,11 @@
     if (!skel) return out;
     ['ARG0', 'ARG1', 'ARG2'].forEach(function (r) {
       var v = skel.roles && skel.roles[r];
-      if (v && v.text && !v.zero) out.push(v.text);
+      /* ます語幹断片（焼けま／温めま）を実体として流さない */
+      if (v && v.text && !v.zero &&
+          !(v.text.length >= 3 &&
+            /(きま|しま|みま|りま|ちま|けま|めま|べま|てま|でま|ねま|れま|せま|げま|ぎま|にま|びま)$/.test(v.text)))
+        out.push(v.text);
     });
     Object.keys(skel.modifiers || {}).forEach(function (k) {
       var v = skel.modifiers[k];
@@ -144,6 +148,11 @@
       return null;
     if (/^[ぁ-ん]{1,3}$/.test(t)) return null;
     if (/^(飼い|読み|書き|話し|行き|食べ|飲み|見|聞き|作り|買い)$/.test(t))
+      return null;
+    /* ます語幹の断片（焼けま／温めま）は実体ではない。
+       くま・うま・さま のような短い名詞は除く。 */
+    if (t.length >= 3 &&
+        /(きま|しま|みま|りま|ちま|けま|めま|べま|てま|でま|ねま|れま|せま|げま|ぎま|にま|びま)$/.test(t))
       return null;
     if (/^(撮る|持つ|行く|来る|見る|食べる|飲む|する|なる|ある|いる|ハマってる|持ってて|撮るの)$/.test(t))
       return null;
@@ -290,13 +299,31 @@
         meta: { auto: true, likeCategory: category, stage: 'like-answer' } };
     return plan;
   }
+  /* 汎用名詞の好み（パン／本／映画等）は、具体的な好み
+     （塩パン／あんパン）が既にある時は重複として入れない。
+     具体形を後から覚えた時は汎用形を取り除く。汎用形だけの
+     表明（「パンが好き」単独）はそのまま覚える。 */
+  var GENERIC_LIKES = ['パン', '本', '映画', '音楽', '食べ物', '料理',
+    '魚', '花', '車', '果物', '野菜', '飲み物', '動物', 'スポーツ',
+    '場所', '歌', '曲', '物語'];
   function rememberLike(state, like, category) {
     var t = String(like || '').replace(/^[はがもを]+/, '').trim()
       .replace(/^(話を戻すと|ところで)[、\s]*/, '')
       .replace(/[。！？!?…]+$/, '').trim();
     if (!t || /^(話|こと|もの|感じ|ところ)$/.test(t) || /味$/.test(t))
       return null;
+    if (GENERIC_LIKES.indexOf(t) >= 0 &&
+        state.profile.likes.some(function (l) {
+          return l !== t && l.length > t.length &&
+            l.slice(-t.length) === t;
+        }))
+      return null; /* 具体形があるので汎用形は入れない */
     if (state.profile.likes.indexOf(t) < 0) state.profile.likes.push(t);
+    /* 具体形を覚えたら、末尾が一致する汎用形を落とす */
+    state.profile.likes = state.profile.likes.filter(function (l) {
+      return !(l !== t && GENERIC_LIKES.indexOf(l) >= 0 &&
+               t.length > l.length && t.slice(-l.length) === l);
+    });
     if (!state.profile.likeCategories) state.profile.likeCategories = {};
     var cat = category || likeCategory(t, state);
     if (cat) state.profile.likeCategories[t] = cat;
@@ -707,9 +734,13 @@
     if (/(くて|て気持ち|てうれしい|て楽しい)/.test(v)) return false;
     if (/味$/.test(v)) return false;
     if (/^(辛口|甘口|濃口|薄口)$/.test(v)) return false;
-    if (/^(気持ち|冷たい|暖かい|暑い|寒い|うれしい|楽しい|忙しい)$/.test(v))
+    if (/^(気持ち|冷たい|暖かい|温かい|涼しい|暑い|寒い|うれしい|楽しい|忙しい|気持ちいい|美味しい|おいしい|すごい|大きい|小さい|新しい|古い|高い|安い|近い|遠い|明るい|暗い|強い|弱い|重い|軽い|広い|狭い|長い|短い|痛い|眠い|怖い|寂しい|懐かしい|柔らかい|正しい|甘い|辛い|苦い)$/.test(v))
       return false;
     if (/(て|で|した|します|ました|です|ます|だった|でしょう|かな|かも|かった|しい|くない|たい|する|している|けど|けれど)$/.test(v))
+      return false;
+    /* ます語幹断片（焼けま／温めま）は話題ではない */
+    if (v.length >= 3 &&
+        /(きま|しま|みま|りま|ちま|けま|めま|べま|てま|でま|ねま|れま|せま|げま|ぎま|にま|びま)$/.test(v))
       return false;
     if (/(は|が|を|に|へ|と|も)[^はがをにへとも]{2,}/.test(v) &&
         !/好きな/.test(v)) return false; /* 節の形をしている */
@@ -768,11 +799,18 @@
     }
     if (!top) return null;
     /* 小話題: 現在話題に言及しつつ新しい焦点がある
-       （例: 源氏物語では、夕顔の巻が好き -> 小話題「夕顔の巻」） */
-    if (text.indexOf(top.topic) >= 0) {
+       （例: 源氏物語では、夕顔の巻が好き -> 小話題「夕顔の巻」）。
+       言及は独立した形に限る: 「仕事はパン職人です」の
+       パンは複合語の一部で、話題パンへの言及ではない。
+       属性名詞（仕事／趣味／名前等）も小話題として積まない。 */
+    var mention = new RegExp(
+      top.topic.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') +
+      '(は|が|を|に|へ|で|も|と|の|について|、|。|$)');
+    if (mention.test(text)) {
       var cand2 = entities.map(cleanTopicName).filter(function (e) {
         return e && e !== top.topic && e.length >= 2 && e.length <= 16 &&
                isTopicKeyword(e) &&
+               !/^(仕事|趣味|名前|年齢|出身|職業|家族|予定|天気|今日|明日)$/.test(e) &&
                top.topic.indexOf(e) < 0 && e.indexOf(top.topic) < 0;
       })[0];
       if (cand2) return { topic: cand2, kind: 'subtopic' };
@@ -2053,6 +2091,43 @@
           if (/好き/.test(text) &&
               !/(私|わたし|僕|ぼく)(の|が|も)好き|私も好き/.test(text))
             return { kind: 'like-answer' };
+          /* コピュラ yesno 質問の切り分け（unknown-answer 最大内訳）。
+             状況・役割から答えられる形は答え、答えられない形は
+             何が分からないかを名指しする。共通基盤の話題一致で
+             「前に話してたね」と答える誤り（これはパンですか？
+             それは本当ですか？）をここで止める。 */
+          if ((mainSkel.predicate.frame === 'copula' ||
+               mainSkel.predicate.frame === 'truth') &&
+              mainSkel.qtype === 'yesno') {
+            var cA0 = mainSkel.roles.ARG0 && !mainSkel.roles.ARG0.zero
+              ? mainSkel.roles.ARG0.text : null;
+            var cA1 = mainSkel.roles.ARG1 && !mainSkel.roles.ARG1.zero
+              ? mainSkel.roles.ARG1.text : null;
+            var cTime = mainSkel.modifiers && mainSkel.modifiers.time
+              ? mainSkel.modifiers.time.text : null;
+            if (mainSkel.predicate.frame === 'truth')
+              return { kind: 'copula-answer', subtype: 'truth',
+                       topic: currentTopic(state) };
+            if (cA0 && /^(あなた|ピコ|ぼく|僕)$/.test(cA0))
+              return { kind: 'copula-answer', subtype: 'self-role',
+                       complement: cA1 };
+            if (cA1 && /(天気|晴れ|雨|曇り|雪)/.test(cA1) ||
+                (cTime && cA1 && /(天気|休み|祝日|平日)/.test(cA1)))
+              return { kind: 'copula-answer', subtype: 'weather-schedule',
+                       complement: cA1, time: cTime };
+            if (cA0 && /^(これ|それ|あれ|ここ|そこ|あそこ)$/.test(cA0))
+              return { kind: 'copula-answer', subtype: 'demonstrative',
+                       complement: cA1, topic: currentTopic(state) };
+            if (cA0 && mainSkel.roles.ARG0.class === 'person')
+              return { kind: 'copula-answer', subtype: 'third-person',
+                       subject: cA0, complement: cA1 };
+            if (cA0 && cA1)
+              return { kind: 'copula-answer', subtype: 'generic',
+                       subject: cA0, complement: cA1 };
+            if (cA1)
+              return { kind: 'copula-answer', subtype: 'generic',
+                       subject: cTime, complement: cA1 };
+          }
           /* learned policy: answer from accumulated state material
              (facts / common ground / mentioned entities) before
              falling back. Activation is data (policy.answerFromGround). */
@@ -2388,7 +2463,20 @@
               : 'まだ話題が決まってないよ。何の話をしようか？';
           case 'summary': {
             var items = groundSummary(state);
-            var stack = state.topicStack.map(function (t) { return t.topic; });
+            /* 話題経路は親子がつながる鎖だけを出す。小話題でない
+               実体や親の合わない段（パン→仕事→海 の仕事）を
+               経路として語らない。 */
+            var chain = [];
+            state.topicStack.forEach(function (t) {
+              if (!chain.length) { chain.push(t); return; }
+              if (t.kind === 'subtopic') {
+                if (t.parent === chain[chain.length - 1].topic)
+                  chain.push(t);
+                return;
+              }
+              chain.push(t);
+            });
+            var stack = chain.map(function (t) { return t.topic; });
             var path = stack.length
               ? '話題は' + stack.join('→') + 'と移ってきて、今は「' +
                 stack[stack.length - 1] + '」の話だね。'
@@ -2552,6 +2640,37 @@
               : 'まず小さく始めてみるのはどうかな。一緒に考えよう。';
           case 'confirm-yes':
             return 'はい、大丈夫です。';
+          case 'copula-answer': {
+            if (plan.subtype === 'self-role')
+              return plan.complement
+                ? '違うよ、ぼくはピコだよ。' + plan.complement +
+                  'じゃないんだ。'
+                : 'ぼくはピコだよ。';
+            if (plan.subtype === 'truth')
+              return plan.topic
+                ? 'うーん、「' + plan.topic +
+                  '」の話のことなら、ぼくが覚えてる範囲ではそうだと思うけど、確かめきれてないなあ。'
+                : 'うーん、確かめきれてないなあ。どこで聞いた話？';
+            if (plan.subtype === 'weather-schedule')
+              return (plan.time ? plan.time + 'の' : '') +
+                (plan.complement || 'こと') +
+                'は、ぼくには分からないなあ。そっちはどう？';
+            if (plan.subtype === 'demonstrative')
+              return 'ごめん、ぼくには見えないんだ。' +
+                (plan.topic && plan.complement === plan.topic
+                  ? '「' + plan.topic + '」の話をしてたから、そうかもしれないね。'
+                  : plan.complement
+                    ? plan.complement + 'かどうか、教えてくれる？'
+                    : '教えてくれる？');
+            if (plan.subtype === 'third-person')
+              return plan.subject + 'のことは、まだ聞いてなかったなあ。' +
+                (plan.complement
+                  ? plan.complement + 'なの？教えてくれる？'
+                  : '教えてくれる？');
+            return (plan.subject ? plan.subject + 'が' : '') +
+              (plan.complement || 'そう') +
+              'かどうかは、まだ聞いてなかったなあ。教えてくれる？';
+          }
           case 'unknown-answer':
             if (plan.wh === 'exist')
               return 'ごめん、そこまでは分からないなあ。確認してみてくれる？';

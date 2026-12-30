@@ -300,7 +300,9 @@
     ['入院する','beHospitalized','I','s'],['気にする','mind','T','s'],
     ['見当たる','beFound','I','g'],['申し込む','apply','TG','g'],['贈る','gift','TG','g'],
     ['着替える','changeClothes','I','i'],['想像する','imagine','T','s'],['付ける','attach','TG','i'],
-    ['受ける','receive','T','i'],['診る','examine','T','i'],['弾く','playInstrument','T','g']
+    ['受ける','receive','T','i'],['診る','examine','T','i'],['弾く','playInstrument','T','g'],
+    ['提出する','submit','TG','s'],['発表する','announce','T','s'],
+    ['通う','commute','G','g'],['出張する','businessTrip','G','s']
   ];
   /* adjectives: [lemma, frame, rolesCode, 'i'|'na'] */
   var ADJECTIVES = [

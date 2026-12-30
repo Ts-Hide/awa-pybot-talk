@@ -55,6 +55,38 @@ const SAMPLE = [
   ['彼女は駅まで歩いた','assert','walk','彼女',null,null,{goal:'駅'}],
   ['私は本を友達に返した','assert','returnThing','私','本','友達',{}],
 ];
+
+/* Unseen expansion (2026-12-30 loop): sentences written after the
+   first sample was tuned to 100%, labelled by intended reading
+   before running. Reported separately so tuning to this set is
+   visible; do not merge into SAMPLE. */
+const UNSEEN = [
+  ['彼女は図書館で小説を借りた','assert','borrow','彼女','小説',null,{place:'図書館'}],
+  ['彼は弟に自転車を直してあげた','assert','fix','彼','自転車','弟',{}],
+  ['私は駅前で友達を待った','assert','wait','私','友達',null,{place:'駅前'}],
+  ['母は台所で夕ご飯を作っている','assert','make','母','夕ご飯',null,{place:'台所'}],
+  ['彼は毎週日曜日に教会へ行く','assert','go','彼',null,'教会',{time:'日曜日'}],
+  ['私は昨日映画館でアニメを見た','assert','see','私','アニメ',null,{time:'昨日',place:'映画館'}],
+  ['彼女は先生に宿題を提出した','assert','submit','彼女','宿題','先生',{}],
+  ['彼は公園で犬と遊んだ','assert','play','彼',null,null,{place:'公園',comitative:'犬'}],
+  ['私は夏に北海道へ旅行した','assert','travel','私',null,'北海道',{time:'夏'}],
+  ['彼女はピアノの練習を毎日する','assert','do','彼女','ピアノの練習',null,{time:'毎日'}],
+  ['彼は新しい靴を店で買った','assert','buy','彼','新しい靴',null,{place:'店'}],
+  ['私は友達から手紙をもらった','assert','receive','私','手紙',null,{source:'友達'}],
+  ['彼女はバスで学校へ通っている','assert','commute','彼女',null,'学校',{instrument:'バス'}],
+  ['彼は会議で意見を発表した','assert','announce','彼','意見',null,{place:'会議'}],
+  ['彼女は弟の宿題を手伝った','assert','help','彼女','弟の宿題',null,{}],
+  ['彼は山の上で写真を撮った','assert','photograph','彼','写真',null,{place:'山の上'}],
+  ['私は日本語の本を三冊読んだ','assert','read','私','日本語の本',null,{}],
+  ['彼は仕事のあとジムへ行く','assert','go','彼',null,'ジム',{time:'仕事のあと'}],
+  ['私は母の誕生日に花を贈った','assert','gift','私','花',null,{time:'母の誕生日'}],
+  ['彼女は電車の中で本を読んでいる','assert','read','彼女','本',null,{place:'電車の中'}],
+  ['彼は友達と一緒に映画を見た','assert','see','彼','映画',null,{comitative:'友達'}],
+  ['私は来月大阪へ出張する','assert','businessTrip','私',null,'大阪',{time:'来月'}],
+  ['彼女は窓の外を見ている','assert','see','彼女','窓の外',null,{}],
+  ['彼は毎朝牛乳を飲む','assert','drink','彼','牛乳',null,{time:'毎朝'}],
+];
+
 let pass = 0, fail = 0;
 const stats = {};
 function check(field, got, want, text) {
@@ -63,7 +95,11 @@ function check(field, got, want, text) {
   if (got === want) { stats[field].ok++; pass++; }
   else { fail++; console.log(`MISS ${field} 「${text}」 got=${got} want=${want}`); }
 }
-for (const [text, act, frame, a0, a1, a2, mods] of SAMPLE) {
+const SETS = [['seen', SAMPLE], ['unseen', UNSEEN]];
+const setStats = {};
+for (const [setName, set] of SETS)
+for (const [text, act, frame, a0, a1, a2, mods] of set) {
+  const beforePass = pass, beforeFail = fail;
   const s = Skeleton.analyze(text)[0] || {};
   const role = r => (s.roles && s.roles[r] && !s.roles[r].zero) ? s.roles[r].text
     : (s.roles && s.roles[r] ? s.roles[r].text : null);
@@ -74,8 +110,13 @@ for (const [text, act, frame, a0, a1, a2, mods] of SAMPLE) {
   check('ARG2', role('ARG2'), a2, text);
   for (const [k, v] of Object.entries(mods))
     check('mod:' + k, s.modifiers && s.modifiers[k] ? s.modifiers[k].text : null, v, text);
+  setStats[setName] = setStats[setName] || { ok: 0, total: 0 };
+  setStats[setName].ok += pass - beforePass;
+  setStats[setName].total += (pass - beforePass) + (fail - beforeFail);
 }
-console.log('slot sample:', SAMPLE.length, 'sentences');
+console.log('slot sample:', SAMPLE.length, 'seen +', UNSEEN.length, 'unseen sentences');
+for (const [name, v] of Object.entries(setStats))
+  console.log(`  ${name}: ${v.ok}/${v.total} (${(100 * v.ok / v.total).toFixed(1)}%)`);
 for (const [k, v] of Object.entries(stats))
   console.log(`  ${k}: ${v.ok}/${v.total} (${(100 * v.ok / v.total).toFixed(1)}%)`);
 const total = Object.values(stats).reduce((a, v) => a + v.total, 0);
