@@ -738,6 +738,38 @@
       if (skel.modifiers.place && skel.modifiers.place.text === topic.text)
         delete skel.modifiers.place;
     }
+
+    /* 連体修飾の安全な部分集合: 「母が作った料理を食べました」
+       「私が昨日買った本を読みました」。修飾節の主語を本節の
+       ARG0 にせず、修飾節ごと ARG1 として保持して生成で戻す。
+       節内の時間語も本節の time にしない。 */
+    var relM = prefix.match(/^(.{1,8}?が(?:昨日|今日|先週|先月)?[^はがをにでへとも]{1,8}?た)([^はがをにでへとも]{1,10})を$/);
+    if (relM && skel.roles.ARG1 && skel.roles.ARG1.text &&
+        (skel.roles.ARG1.text === relM[2] ||
+         skel.roles.ARG1.text.slice(-relM[2].length) === relM[2])) {
+      skel.roles.ARG1 = ref(relM[1] + relM[2], 'を');
+      skel.roles.ARG1.relative = relM[1];
+      if (skel.roles.ARG0 && relM[1].indexOf(skel.roles.ARG0.text + 'が') === 0)
+        delete skel.roles.ARG0;
+      if (skel.modifiers.time &&
+          relM[1].indexOf(skel.modifiers.time.text) >= 0)
+        delete skel.modifiers.time;
+    }
+    /* 並列の安全な部分集合: 「本とノートを買いました」は共格
+       ではなく並列目的語。人・動物の「友達と映画を」は共格のまま。 */
+    if (skel.modifiers.comitative && skel.roles.ARG1 &&
+        skel.roles.ARG1.case === 'を') {
+      var coord = skel.modifiers.comitative.text;
+      var coordCls = NOUN_CLASS[coord];
+      if (coordCls !== 'person' && coordCls !== 'family' &&
+          coordCls !== 'animal' &&
+          !/^(私|僕|ぼく|あなた|先生|友達|母|父|子供|みんな)$/.test(coord)) {
+        skel.roles.ARG1 = ref(coord + 'と' + skel.roles.ARG1.text, 'を');
+        skel.roles.ARG1.coordinated = [coord,
+          skel.roles.ARG1.text.split('と').pop()];
+        delete skel.modifiers.comitative;
+      }
+    }
     /* copula subtype: name / identity / definition (teach only
        for unknown topics) / classification (assertion) */
     if (entry.frame === 'copula' && skel.roles.ARG0 && skel.roles.ARG1) {
@@ -755,7 +787,10 @@
       skel.fragmentKind = skel.aspect;
       skel.confidence = Math.min(skel.confidence, 0.6);
     }
-    if (entry.frame === 'praise' && !isQ) skel.act = 'praise';
+    if (entry.frame === 'praise' && !isQ &&
+        skel.modality !== 'passive' && skel.modality !== 'causative' &&
+        skel.modality !== 'potentialOrPassive')
+      skel.act = 'praise';
     if (entry.frame === 'emotion' && !isQ) skel.act = 'emotion';
     if (entry.frame === 'copula' && skel.subtype === 'definition' && !isQ) skel.act = 'teach';
     if (skel.modality === 'volitional' && skel.act === 'assert' &&
@@ -773,7 +808,11 @@
       /* ichidan potential/passive share a surface: agent-に with
          a topic and no を reads passive, otherwise potential */
       skel.modality = (prefix.indexOf('に') >= 0 && prefix.indexOf('を') < 0 &&
-                       (prefix.indexOf('は') >= 0 || prefix.indexOf('が') >= 0))
+                       (prefix.indexOf('は') >= 0 || prefix.indexOf('が') >= 0 ||
+                        /* 先生に褒められました: 他動詞で目的語が無く
+                           に相手だけある形は受身（可能ではない） */
+                        (entry.roles.ARG1 === 'を' && skel.roles.ARG2 &&
+                         (!skel.roles.ARG1 || !skel.roles.ARG1.text))))
         ? 'passive' : 'potential';
     }
 

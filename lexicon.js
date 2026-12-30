@@ -59,24 +59,27 @@
   var STATIVE = { '知る':1,'疲れる':1,'住む':1,'持つ':1,'似る':1,'結婚する':1,'座る':1,'立つ':1 };
 
   function verbForms(lemma, cls) {
-    var base, masu, nai, te, ta, pot, pas, vol;
+    var base, masu, nai, te, ta, pot, pas, vol, caus;
     if (cls === 'i') {
       base = lemma.slice(0, -1); masu = base; nai = base;
       te = base + 'て'; ta = base + 'た';
       pot = base + 'られる'; pas = pot; vol = base + 'よう';
+      caus = base + 'させる';
     } else if (cls === 's') {
       base = lemma.slice(0, -2); masu = base + 'し'; nai = base + 'し';
       te = base + 'して'; ta = base + 'した';
       pot = base + 'できる'; pas = base + 'される'; vol = base + 'しよう';
+      caus = base + 'させる';
     } else if (cls === 'k') {
       base = '来'; masu = '来'; nai = '来'; te = '来て'; ta = '来た';
-      pot = '来られる'; pas = pot; vol = '来よう';
+      pot = '来られる'; pas = pot; vol = '来よう'; caus = '来させる';
     } else { /* godan */
       var last = lemma.slice(-1), stem = lemma.slice(0, -1), g = GODAN[last];
       masu = stem + g[0]; nai = stem + g[1];
       te = stem + g[2]; ta = stem + g[3];
       if (lemma === '行く') { te = '行って'; ta = '行った'; }
       pot = stem + g[4] + 'る'; pas = nai + 'れる'; vol = stem + g[5] + 'う';
+      caus = nai + 'せる';
     }
     var aspect = STATIVE[lemma] ? 'resultative' : 'progressive';
     var potMod = (pot === pas) ? 'potentialOrPassive' : 'potential';
@@ -179,8 +182,20 @@
       forms.push(
         F(pas, 'present', 'affirmative', 0, { modality: 'passive' }),
         F(pas.slice(0, -1) + 'た', 'past', 'affirmative', 0, { modality: 'passive' }),
-        F(pas.slice(0, -1) + 'ない', 'present', 'negative', 0, { modality: 'passive' }));
+        F(pas.slice(0, -1) + 'ない', 'present', 'negative', 0, { modality: 'passive' }),
+        F(pas.slice(0, -1) + 'ます', 'present', 'affirmative', 1, { modality: 'passive' }),
+        F(pas.slice(0, -1) + 'ました', 'past', 'affirmative', 1, { modality: 'passive' }),
+        F(pas.slice(0, -1) + 'ません', 'present', 'negative', 1, { modality: 'passive' }));
     }
+    /* causative 使役 (safe subset): 子供に本を読ませました /
+       母に買い物に行かせました。modality で保持し生成で戻す。 */
+    forms.push(
+      F(caus, 'present', 'affirmative', 0, { modality: 'causative' }),
+      F(caus.slice(0, -1) + 'た', 'past', 'affirmative', 0, { modality: 'causative' }),
+      F(caus.slice(0, -1) + 'ない', 'present', 'negative', 0, { modality: 'causative' }),
+      F(caus.slice(0, -1) + 'ます', 'present', 'affirmative', 1, { modality: 'causative' }),
+      F(caus.slice(0, -1) + 'ました', 'past', 'affirmative', 1, { modality: 'causative' }),
+      F(caus.slice(0, -1) + 'ません', 'present', 'negative', 1, { modality: 'causative' }));
     if (lemma === 'ある') { /* irregular negative, no potential/desire */
       forms = forms.filter(function (f) {
         return !/あらない|あれ|ありたい|あろう/.test(f.surface);
@@ -279,7 +294,7 @@
     ['決まる','beDecided','I','g'],['知らせる','inform','TG','i'],['伝える','convey','TG','i'],
     ['頼む','askFavor','TG','g'],['願う','wish','T','g'],['信じる','believe','T','i'],
     ['疑う','doubt','T','g'],['感謝する','thank','G','s'],['謝る','apologize','G','g'],
-    ['ほめる','praise','T','i'],['叱る','scold','T','g'],['励ます','encourage','T','g'],
+    ['ほめる','praise','T','i'],['褒める','praise','T','i'],['叱る','scold','T','g'],['励ます','encourage','T','g'],
     ['心配する','worry','I','s'],['安心する','relieved','I','s'],['がんばる','doBest','I','g'],
     ['あきらめる','giveUp','T','i'],['楽しむ','enjoy','T','g'],['喜ぶ','rejoice','I','g'],
     ['悲しむ','grieve','I','g'],['好む','prefer','T','g'],['嫌う','dislikeVerb','T','g'],

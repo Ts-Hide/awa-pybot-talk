@@ -345,4 +345,29 @@ ok((K.analyze('あれがそれです')[0].parseWarnings || [])
 ok((K.analyze('机が夢を食べます')[0].parseWarnings || [])
      .indexOf('selectional-mismatch') >= 0, 'selectional mismatch warning');
 
+/* --- 連体修飾・並列・受身/使役 safe subset --- */
+eq(K.generate(K.analyze('私が昨日買った本を読みました')[0]),
+   '私が昨日買った本を読みました', 'relative clause object generation');
+eq(K.analyze('母が作った料理を食べました')[0].roles.ARG1.text,
+   '母が作った料理', 'relative clause kept in ARG1');
+eq(K.analyze('本とノートを買いました')[0].roles.ARG1.text,
+   '本とノート', 'coordinated object, not comitative');
+ok(!!K.analyze('友達と映画を見ました')[0].modifiers.comitative,
+   'person と stays comitative');
+eq(K.analyze('先生に褒められました')[0].modality, 'passive',
+   'ichidan passive with agent');
+ok(K.analyze('先生に褒められました')[0].act !== 'praise',
+   'being praised is not praise act');
+eq(K.generate(K.analyze('先生に褒められました')[0]),
+   '先生に褒められました', 'passive generation');
+eq(K.analyze('子供に本を読ませました')[0].modality, 'causative',
+   'causative modality');
+eq(K.generate(K.analyze('子供に本を読ませました')[0]),
+   '子供に本を読ませました', 'causative generation');
+eq(K.generate(K.analyze('雨に降られました')[0]),
+   '雨に降られました', 'godan passive polite generation');
+eq(K.generate(K.analyze('母に買い物に行かせました')[0]),
+   '母に買い物に行かせました', 'causative go generation');
+
+
 console.log('skeleton.test.js: ' + n + ' assertions passed');

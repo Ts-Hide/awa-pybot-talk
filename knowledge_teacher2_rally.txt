@@ -291,7 +291,7 @@
 
 --- ターン 58（即興回答） ---
 ウミ: 大丈夫。ありがとう
-ピコ: どういたしまして。
+ピコ: よかった。無理しないでね。
 ［plan］thanks 義務=0 スタック=[パン→海] facts=5 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=1
 
 --- ターン 59（アジェンダ#37 definition） ---
@@ -316,159 +316,154 @@
 
 --- ターン 63（アジェンダ#40 invite） ---
 ウミ: 今度の日曜、一緒に海へ行きませんか
-ピコ: 今日は充電が少なくて……。また誘ってくれる？
-［plan］invitation-decline 義務=1 スタック=[パン→海] facts=6 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=1
+ピコ: いいね、行こう！楽しみだなあ。約束として覚えておくよ。
+［plan］invitation-accept 義務=0 スタック=[パン→海] facts=6 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=2
 
---- ターン 64（即興回答） ---
-ウミ: そうですね。海は気持ちいいです
-ピコ: 海は気持ちいいんだね。
-［plan］echo-assert 義務=0 スタック=[パン→海] facts=6 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=1
+--- ターン 64（アジェンダ#41 fact） ---
+ウミ: 新しい粉を買いました
+ピコ: 新しい粉を買ったんだね。その話、もう少し聞かせてくれる？
+［plan］echo-assert 義務=1 スタック=[パン→海] facts=6 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=2
 
---- ターン 65（アジェンダ#41 fact） ---
-ウミ: 話を戻すと、新しい粉を買いました
-ピコ: 新しい粉を買ったんだね。もっと聞かせて？
-［plan］echo-assert 義務=1 スタック=[パン→海] facts=6 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=1
-
---- ターン 66（即興回答） ---
+--- ターン 65（即興回答） ---
 ウミ: 窯の火は温かいです
 ピコ: 窯の火は温かいんだね。
-［plan］echo-assert 義務=0 スタック=[パン→海] facts=6 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=1
+［plan］echo-assert 義務=0 スタック=[パン→海] facts=6 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=2
 
---- ターン 67（アジェンダ#42 definition） ---
+--- ターン 66（アジェンダ#42 definition） ---
 ウミ: 話を戻すと、ミッシュとは、ドイツの混ぜ粉パンのことです
 ピコ: 「ミッシュ」は「ドイツの混ぜ粉パンのこと」だね。覚えたよ、ありがとう。
-［plan］learned 義務=0 スタック=[パン→海] facts=7 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=1
+［plan］learned 義務=0 スタック=[パン→海] facts=7 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=2
 
---- ターン 68（アジェンダ#43 fact） ---
+--- ターン 67（アジェンダ#43 fact） ---
 ウミ: ミッシュは酸味があります
-ピコ: ミッシュは酸味があるんだね。それで、どうなったの？
-［plan］echo-assert 義務=1 スタック=[パン→海] facts=7 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=1
+ピコ: ミッシュは酸味があるんだね。へえ、もっと教えてくれる？
+［plan］echo-assert 義務=1 スタック=[パン→海] facts=7 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=2
 
---- ターン 69（即興回答） ---
-ウミ: 無事に焼けました
-ピコ: へえ、無事の話だね。
-［plan］receive-assert 義務=0 スタック=[パン→海] facts=7 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=1
+--- ターン 68（即興回答） ---
+ウミ: 窯の火は温かいです
+ピコ: 窯の火は温かいんだね。
+［plan］echo-assert 義務=0 スタック=[パン→海] facts=7 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=2
 
---- ターン 70（アジェンダ#44 recall-def） ---
+--- ターン 69（アジェンダ#44 recall-def） ---
 ウミ: 話を戻すと、覚えていますか。潮騒とは何ですか
 ピコ: うん、覚えてるよ。「潮騒」は「波の音のこと」だよ。
-［plan］recall-fact 義務=0 スタック=[パン→海] facts=7 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=1
+［plan］recall-fact 義務=0 スタック=[パン→海] facts=7 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=2
 
---- ターン 71（アジェンダ#45 summary） ---
+--- ターン 70（アジェンダ#45 summary） ---
 ウミ: 何の話をしてたっけ
-ピコ: うん、話題はパン→海と移ってきて、今は「海」の話だね。海は気持ちいい。それから、冬は帆立を食べる。それから、ミッシュのこと。それから、約束の「明日、焼きたてのパンをあげるね」。そんな話をしてたよ。
-［plan］summary 義務=0 スタック=[パン→海] facts=7 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=1
+ピコ: うん、話題はパン→海と移ってきて、今は「海」の話だね。海は気持ちいい。それから、冬は帆立を食べる。それから、ミッシュのこと。それから、約束の「今度の日曜、一緒に海へ行きませんか」。そんな話をしてたよ。
+［plan］summary 義務=0 スタック=[パン→海] facts=7 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=2
 
---- ターン 72（アジェンダ#46 topic） ---
+--- ターン 71（アジェンダ#46 topic） ---
 ウミ: ところで、窯の話をしよう
-ピコ: 窯の話をしようね。へえ、もっと教えてくれる？
-［plan］echo-assert 義務=1 スタック=[パン→海→窯] facts=7 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=1
+ピコ: 窯の話をしようね。窯の話はどうだった？
+［plan］echo-assert 義務=1 スタック=[パン→海→窯] facts=7 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=2
 
---- ターン 73（即興回答） ---
+--- ターン 72（即興回答） ---
 ウミ: パンの話がいい
 ピコ: パンの話がいいんだね。
-［plan］echo-assert 義務=0 スタック=[パン→海→窯] facts=7 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=1
+［plan］echo-assert 義務=0 スタック=[パン→海→窯] facts=7 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=2
 
---- ターン 74（アジェンダ#47 fact） ---
+--- ターン 73（アジェンダ#47 fact） ---
 ウミ: 話を戻すと、昨日は窯を温めました
-ピコ: なるほど、窯の話だね。その話、もう少し聞かせてくれる？
-［plan］receive-assert 義務=1 スタック=[パン→海→窯] facts=7 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=1
+ピコ: へえ、窯の話だね。へえ、もっと教えてくれる？
+［plan］receive-assert 義務=1 スタック=[パン→海→窯] facts=7 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=2
 
---- ターン 75（即興回答） ---
+--- ターン 74（即興回答） ---
 ウミ: 窯の火は温かいです
 ピコ: 窯の火は温かいんだね。
-［plan］echo-assert 義務=0 スタック=[パン→海→窯] facts=7 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=1
+［plan］echo-assert 義務=0 スタック=[パン→海→窯] facts=7 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=2
 
---- ターン 76（アジェンダ#48 definition） ---
+--- ターン 75（アジェンダ#48 definition） ---
 ウミ: 話を戻すと、薪窯とは、薪で焼く窯のことです
 ピコ: 「薪窯」は「薪で焼く窯のこと」だね。覚えたよ、ありがとう。
-［plan］learned 義務=0 スタック=[パン→海→窯] facts=8 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=1
+［plan］learned 義務=0 スタック=[パン→海→窯] facts=8 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=2
 
---- ターン 77（アジェンダ#49 recall-def） ---
+--- ターン 76（アジェンダ#49 recall-def） ---
 ウミ: 覚えていますか。ミッシュとは何ですか
 ピコ: うん、覚えてるよ。「ミッシュ」は「ドイツの混ぜ粉パンのこと」だよ。
-［plan］recall-fact 義務=0 スタック=[パン→海→窯] facts=8 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=1
+［plan］recall-fact 義務=0 スタック=[パン→海→窯] facts=8 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=2
 
---- ターン 78（アジェンダ#50 recall-like） ---
+--- ターン 77（アジェンダ#50 recall-like） ---
 ウミ: 私の好きなもの、何だっけ
 ピコ: うん、覚えてるよ。ウミさんは塩パンと海とあんパンと夕焼けが好きなんだよね。
-［plan］partner-like-answer 義務=0 スタック=[パン→海→窯] facts=8 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=1
+［plan］partner-like-answer 義務=0 スタック=[パン→海→窯] facts=8 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=2
 
---- ターン 79（アジェンダ#51 plan） ---
+--- ターン 78（アジェンダ#51 plan） ---
 ウミ: 来週、港の朝市に行きます
-ピコ: 来週は港の朝市に行くんだね。その話、もう少し聞かせてくれる？
-［plan］echo-assert 義務=1 スタック=[パン→海→窯] facts=8 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=1
+ピコ: 来週は港の朝市に行くんだね。それで、どうなったの？
+［plan］echo-assert 義務=1 スタック=[パン→海→窯] facts=8 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=2
 
---- ターン 80（即興回答） ---
-ウミ: 窯の火は温かいです
-ピコ: 窯の火は温かいんだね。
-［plan］echo-assert 義務=0 スタック=[パン→海→窯] facts=8 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=1
+--- ターン 79（即興回答） ---
+ウミ: 無事に焼けました
+ピコ: なるほど、無事の話だね。
+［plan］receive-assert 義務=0 スタック=[パン→海→窯] facts=8 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=2
 
---- ターン 81（アジェンダ#52 promise） ---
+--- ターン 80（アジェンダ#52 promise） ---
 ウミ: 話を戻すと、今度、塩パンを持ってくるね
 ピコ: 約束だね。覚えておくよ。楽しみにしてるね。
-［plan］promise-accept 義務=0 スタック=[パン→海→窯] facts=8 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=2
+［plan］promise-accept 義務=0 スタック=[パン→海→窯] facts=8 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=3
 
---- ターン 82（アジェンダ#53 recall-def） ---
+--- ターン 81（アジェンダ#53 recall-def） ---
 ウミ: 覚えていますか。薪窯とは何ですか
 ピコ: うん、覚えてるよ。「薪窯」は「薪で焼く窯のこと」だよ。
-［plan］recall-fact 義務=0 スタック=[パン→海→窯] facts=8 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=2
+［plan］recall-fact 義務=0 スタック=[パン→海→窯] facts=8 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=3
 
---- ターン 83（アジェンダ#54 fact） ---
+--- ターン 82（アジェンダ#54 fact） ---
 ウミ: 今日は風が強いです
-ピコ: 今日は風が強いんだね。それで、どうなったの？
-［plan］echo-assert 義務=1 スタック=[パン→海→窯] facts=8 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=2
+ピコ: 今日は風が強いんだね。その話、もう少し聞かせてくれる？
+［plan］echo-assert 義務=1 スタック=[パン→海→窯] facts=8 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=3
 
---- ターン 84（即興回答） ---
-ウミ: 無事に焼けました
-ピコ: へえ、無事の話だね。
-［plan］receive-assert 義務=0 スタック=[パン→海→窯] facts=8 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=2
+--- ターン 83（即興回答） ---
+ウミ: 窯の火は温かいです
+ピコ: 窯の火は温かいんだね。
+［plan］echo-assert 義務=0 スタック=[パン→海→窯] facts=8 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=3
 
---- ターン 85（アジェンダ#55 recall-place） ---
+--- ターン 84（アジェンダ#55 recall-place） ---
 ウミ: 話を戻すと、昨日どこへ行ったか覚えていますか
 ピコ: 昨日は市場だよ。前に話してたね。
-［plan］recall-answer 義務=0 スタック=[パン→海→窯] facts=8 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=2
+［plan］recall-answer 義務=0 スタック=[パン→海→窯] facts=8 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=3
 
---- ターン 86（アジェンダ#56 recall-def） ---
+--- ターン 85（アジェンダ#56 recall-def） ---
 ウミ: 覚えていますか。ルヴァンとは何ですか
 ピコ: うん、覚えてるよ。「ルヴァン」は「天然酵母の種のこと」だよ。
-［plan］recall-fact 義務=0 スタック=[パン→海→窯] facts=8 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=2
+［plan］recall-fact 義務=0 スタック=[パン→海→窯] facts=8 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=3
 
---- ターン 87（アジェンダ#57 summary） ---
+--- ターン 86（アジェンダ#57 summary） ---
 ウミ: 何の話をしていましたか
-ピコ: うん、話題はパン→海→窯と移ってきて、今は「窯」の話だね。冬は帆立を食べる。それから、ミッシュのこと。それから、昨日は窯を温めた。それから、塩パンが好きなこと。それから、約束の「今度、塩パンを持ってくるね」。そんな話をしてたよ。
-［plan］summary 義務=0 スタック=[パン→海→窯] facts=8 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=2
+ピコ: うん、話題はパン→海→窯と移ってきて、今は「窯」の話だね。冬は帆立を食べる。それから、ミッシュのこと。それから、窯の火は温かい。それから、塩パンが好きなこと。それから、約束の「今度、塩パンを持ってくるね」。そんな話をしてたよ。
+［plan］summary 義務=0 スタック=[パン→海→窯] facts=8 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=3
 
---- ターン 88（アジェンダ#58 fact） ---
+--- ターン 87（アジェンダ#58 fact） ---
 ウミ: そろそろ店に戻ります
-ピコ: そろそろ店に戻るんだね。それで、どうなったの？
-［plan］echo-assert 義務=1 スタック=[パン→海→窯] facts=8 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=2
+ピコ: そろそろ店に戻るんだね。へえ、もっと教えてくれる？
+［plan］echo-assert 義務=1 スタック=[パン→海→窯] facts=8 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=3
 
---- ターン 89（即興回答） ---
-ウミ: 無事に焼けました
-ピコ: そっか、無事の話だね。
-［plan］receive-assert 義務=0 スタック=[パン→海→窯] facts=8 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=2
+--- ターン 88（即興回答） ---
+ウミ: 窯の火は温かいです
+ピコ: 窯の火は温かいんだね。
+［plan］echo-assert 義務=0 スタック=[パン→海→窯] facts=8 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=3
 
---- ターン 90（アジェンダ#59 farewell） ---
+--- ターン 89（アジェンダ#59 farewell） ---
 ウミ: では、また明日
 ピコ: またね、ウミさん。また明日ね。今日は窯の話が楽しかったよ。
-［plan］farewell 義務=0 スタック=[パン→海→窯] facts=8 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=2
+［plan］farewell 義務=0 スタック=[パン→海→窯] facts=8 likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=3
 
 === 指標 ===
 {
-  "turns": 90,
+  "turns": 89,
   "agendaTotal": 59,
   "agendaDone": 59,
   "recallAttempts": 12,
   "recallOk": 12,
   "rephrases": 0,
-  "driftTurns": 31,
-  "returnAttempts": 30,
-  "returnOk": 31,
-  "improvAnswers": 31,
+  "driftTurns": 30,
+  "returnAttempts": 29,
+  "returnOk": 30,
+  "improvAnswers": 30,
   "repairs": 0,
   "fallbacks": 0,
-  "questionsFromPico": 31,
+  "questionsFromPico": 30,
   "agendaMissed": []
 }
-最終状態: 名前=ウミ facts={"ルヴァン":"天然酵母の種のこと","クープ":"パンの表面の切り込みのこと","バヌトン":"発酵に使う籠のこと","オートリーズ":"生地を休ませる工程のこと","潮騒":"波の音のこと","プール":"酵母の元種のこと","ミッシュ":"ドイツの混ぜ粉パンのこと","薪窯":"薪で焼く窯のこと"} likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=2 義務残=0 スタック=[パン→海→窯]
+最終状態: 名前=ウミ facts={"ルヴァン":"天然酵母の種のこと","クープ":"パンの表面の切り込みのこと","バヌトン":"発酵に使う籠のこと","オートリーズ":"生地を休ませる工程のこと","潮騒":"波の音のこと","プール":"酵母の元種のこと","ミッシュ":"ドイツの混ぜ粉パンのこと","薪窯":"薪で焼く窯のこと"} likes=["塩パン","海","あんパン","夕焼け"] ground=30 commitments=3 義務残=0 スタック=[パン→海→窯]

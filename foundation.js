@@ -39,6 +39,9 @@
       topicHistory: [],  // {topic,turn,event:push|pop|return|subtopic}
       working: { entities: [], lastOwn: null, lastConfirmTurn: -99,
                  rephraseCount: 0, lastTopic: null, lastQuestionTurn: -99 },
+      /* 場所エピソード: 共通基盤の上限で古い命題が剪定されても
+         「昨日どこへ行った？」に答えられるよう小さく保持する。 */
+      episodicPlaces: [],  // {place,time,turn}
       history: [],
     };
   }
@@ -256,7 +259,7 @@
      答えない。未知カテゴリは断定せず、聞いていないと言う。 */
   var LIKE_CATEGORIES = [
     ['food', /(カレー|ラーメン|そば|うどん|寿司|すし|刺身|焼き魚|味噌汁|ごはん|ご飯|パン|ケーキ|まんじゅう|饅頭|湯豆腐|豆腐|ハンバーグ|パスタ|ピザ|サラダ|果物|りんご|みかん|いちご|食べ物|料理|朝ごはん|昼食|夕食)/],
-    ['drink', /(コーヒー|紅茶|お茶|ほうじ茶|抹茶|ジュース|ビール|ワイン|日本酒|飲み物)/],
+    ['drink', /(コーヒー|紅茶|お茶|ほうじ茶|抹茶|ジュース|ビール|ワイン|日本酒|ココア|牛乳|ミルク|ソーダ|飲み物)/],
     ['animal', /(猫|犬|鳥|魚|ブラックバス|カピバラ|馬|うさぎ|動物)/],
     ['book', /(巻|物語|小説|漫画|マンガ|本|源氏|夕顔|若紫|桐壺)/],
     ['music', /(音楽|歌|曲|ピアノ|ギター|ジャズ|ロック|クラシック)/],
@@ -318,11 +321,20 @@
             l.slice(-t.length) === t;
         }))
       return null; /* 具体形があるので汎用形は入れない */
-    if (state.profile.likes.indexOf(t) < 0) state.profile.likes.push(t);
-    /* 具体形を覚えたら、末尾が一致する汎用形を落とす */
+    /* 修飾付きと素の形（温かいココア／ココア）は同じ好みとして
+       長い方だけ残す。 */
+    var longer = state.profile.likes.filter(function (l) {
+      return l !== t && l.length > t.length &&
+        l.slice(-t.length) === t;
+    })[0];
+    if (longer) t = longer;
+    else if (state.profile.likes.indexOf(t) < 0)
+      state.profile.likes.push(t);
+    /* 具体形を覚えたら、末尾が一致する汎用形・素の形を落とす */
     state.profile.likes = state.profile.likes.filter(function (l) {
-      return !(l !== t && GENERIC_LIKES.indexOf(l) >= 0 &&
-               t.length > l.length && t.slice(-l.length) === l);
+      return !(l !== t && t.length > l.length &&
+               t.slice(-l.length) === l &&
+               (GENERIC_LIKES.indexOf(l) >= 0 || l.length >= 2));
     });
     if (!state.profile.likeCategories) state.profile.likeCategories = {};
     var cat = category || likeCategory(t, state);
@@ -381,6 +393,27 @@
       entities: entitiesOf(skel), canonical: canonicalOf(skel),
       superseded: false };
     state.ungrounded.push(item);
+    if (source === 'user' && skel && skel.act !== 'question') {
+      var place = (skel.modifiers && skel.modifiers.place &&
+                   skel.modifiers.place.text) ||
+        (skel.predicate && skel.predicate.frame === 'go' &&
+         skel.roles && skel.roles.ARG2 && skel.roles.ARG2.text) ||
+        ((String(text).match(/([^、。\s]+?)(?:に|へ)(?:行きました|行った)/) || [])[1]);
+      var time = skel.modifiers && skel.modifiers.time
+        ? skel.modifiers.time.text
+        : (/昨日/.test(text) ? '昨日' : /今日/.test(text) ? '今日' : null);
+      if (place && time && !/^(話|こと)$/.test(place)) {
+        if (!state.episodicPlaces) state.episodicPlaces = [];
+        state.episodicPlaces = state.episodicPlaces.filter(function (p) {
+          return p.time !== time;
+        });
+        state.episodicPlaces.push({ place: place, time: time,
+                                    turn: state.turn });
+        if (state.episodicPlaces.length > 12)
+          state.episodicPlaces.splice(0,
+            state.episodicPlaces.length - 12);
+      }
+    }
     return item;
   }
   function acceptGround(state, source) {
@@ -1366,7 +1399,9 @@
       var injected = opts.injected || null;
       var text = String(rawText || '').trim();
       state.turn++; state.profile.exchanges++;
-      bump({ energy: -1, curiosity: 1 });
+      /* energy は毎ターン減らさない。長時間ラリー後半に誘いが
+         一律辞退になるため、3ターンに1回だけ減らし下限を残す。 */
+      bump({ energy: state.turn % 3 === 0 ? -1 : 0, curiosity: 1 });
       var effects = [];
       expireObligations(state, effects);
       expireGround(state, effects);
@@ -1947,7 +1982,19 @@
 
         if (types.indexOf('praise') >= 0) { bump({ mood: 8, affection: 5 }); return { kind: 'praise' }; }
         if (types.indexOf('scold') >= 0) { bump({ mood: -10, affection: -2 }); return { kind: 'scold' }; }
-        if (types.indexOf('thanks') >= 0) { bump({ mood: 4, affection: 3 }); return { kind: 'thanks' }; }
+        if (types.indexOf('thanks') >= 0) {
+          bump({ mood: 4, affection: 3, energy: 2 });
+          /* 感謝の文脈: 体調確認への「大丈夫。ありがとう」に
+             「どういたしまして」はずれる。直前の自分の発話と
+             相手の前置きで受け方を変える。 */
+          var lastOwnText = state.working.lastOwn
+            ? state.working.lastOwn.text : '';
+          var thanksKind = /助かっ|助かり|おかげ/.test(text) ? 'helped'
+            : (/^大丈夫/.test(text) ||
+               /大丈夫[？?]|元気[？?]|調子はどう/.test(lastOwnText))
+              ? 'wellbeing' : 'plain';
+          return { kind: 'thanks', subtype: thanksKind };
+        }
         if (types.indexOf('apology') >= 0) { bump({ mood: 2, affection: 2 }); return { kind: 'apology' }; }
         if (types.indexOf('greeting') >= 0) {
           var openC = state.commitments.filter(function (c) {
@@ -1984,10 +2031,18 @@
 
         /* 誘い・約束・申し出（ギャップ5） */
         if (types.indexOf('invitation') >= 0) {
-          var accept = state.stats.energy >= 30;
-          return { kind: accept ? 'invitation-accept' : 'invitation-decline',
-                   commitment: accept ? { kind: 'invitation', by: 'user',
-                                          text: text } : null };
+          /* 先の予定の誘いは今の energy で辞退しない。充電して
+             行く約束として受け、今すぐの誘いだけ energy で判定。
+             辞退時も代替日を聞いて会話を閉じない。 */
+          var futureInvite = /(今度|明日|あした|来週|来月|日曜|土曜|週末|今週末)/.test(text);
+          var accept = futureInvite || state.stats.energy >= 30;
+          if (accept)
+            return { kind: 'invitation-accept', future: futureInvite,
+                     commitment: { kind: 'invitation', by: 'user',
+                                   text: text } };
+          return { kind: 'invitation-decline',
+                   question: { expects: 'free',
+                     text: '別の日ならどう？' } };
         }
         if (types.indexOf('promise') >= 0)
           return { kind: 'promise-accept',
@@ -2024,6 +2079,14 @@
               return { kind: 'recall-answer', ground: pg, slot: pslot,
                        wh: 'place', entity: pslot };
             }
+            var epi = (state.episodicPlaces || []).filter(function (p) {
+              return !/昨日|今日/.test(text) ||
+                text.indexOf(p.time) >= 0;
+            }).slice(-1)[0];
+            if (epi)
+              return { kind: 'recall-answer', slot: epi.place,
+                       wh: 'place', entity: epi.place,
+                       episodicTime: epi.time };
           }
           var gHit = entities.filter(function (e) {
             return ['昨日','今日','明日','話','戻す'].indexOf(e) < 0;
@@ -2091,6 +2154,16 @@
           if (/好き/.test(text) &&
               !/(私|わたし|僕|ぼく)(の|が|も)好き|私も好き/.test(text))
             return { kind: 'like-answer' };
+          /* 価格・時刻の wh はコピュラ generic に落とさない
+             （いくらですか→いくらかどうかは…、の誤答防止）。
+             材料があれば上の想起経路が先に答える想定で、ここは
+             具体的な不明表明にする。 */
+          if (/いくら/.test(text))
+            return { kind: 'unknown-answer', wh: 'price',
+                     entity: safeEntityOf(state, text, skeletons, entities) };
+          if (/何時|いつから|いつまで/.test(text))
+            return { kind: 'unknown-answer', wh: 'time',
+                     entity: safeEntityOf(state, text, skeletons, entities) };
           /* コピュラ yesno 質問の切り分け（unknown-answer 最大内訳）。
              状況・役割から答えられる形は答え、答えられない形は
              何が分からないかを名指しする。共通基盤の話題一致で
@@ -2147,11 +2220,12 @@
               if (text.indexOf(w) >= 0 && keys.indexOf(w) < 0) keys.push(w);
             });
             /* 話題は、質問文で言及された場合だけ材料にする
-               （天気の質問に仕事の話を想起しないため） */
+               （天気の質問に仕事の話を想起しないため）。
+               wh 質問（駅はどこ？）に話題の共通基盤を返す誤想起を
+               止めるため、wh だけでは話題を材料にしない。 */
             if (currentTopic(state) &&
                 (text.indexOf(currentTopic(state)) >= 0 ||
-                 wh !== 'what' ||
-                 /(それ|その|あれ|あの|何|なに)/.test(text)) &&
+                 /(それ|その|あれ|あの)/.test(text)) &&
                 keys.indexOf(currentTopic(state)) < 0)
               keys.push(currentTopic(state));
             for (var qi = 0; qi < keys.length; qi++) {
@@ -2430,7 +2504,12 @@
                              : 'えへへ、ありがとう。うれしいよ。';
           case 'scold':
             return 'ごめんなさい……。気をつけるね。';
-          case 'thanks': return 'どういたしまして。';
+          case 'thanks':
+            if (plan.subtype === 'wellbeing')
+              return 'よかった。無理しないでね。';
+            if (plan.subtype === 'helped')
+              return 'うれしい、役に立ててよかった。';
+            return 'どういたしまして。';
           case 'apology': return '大丈夫だよ、気にしないで。';
           case 'greeting': {
             var open = state.commitments.filter(function (c) {
@@ -2551,9 +2630,11 @@
             return '「' + plan.word + '」は知らないなあ。教えてくれる？';
           case 'invitation-accept':
             bump({ mood: 4 });
-            return 'いいね、行こう！楽しみだなあ。約束として覚えておくよ。';
+            return plan.future && state.stats.energy < 30
+              ? 'いいね、その日までに充電しておくよ。約束として覚えておくね。'
+              : 'いいね、行こう！楽しみだなあ。約束として覚えておくよ。';
           case 'invitation-decline':
-            return '今日は充電が少なくて……。また誘ってくれる？';
+            return '今日は充電が少なくて……。別の日ならどう？';
           case 'promise-accept':
             return '約束だね。覚えておくよ。楽しみにしてるね。';
           case 'offer-accept':
@@ -2672,10 +2753,20 @@
               'かどうかは、まだ聞いてなかったなあ。教えてくれる？';
           }
           case 'unknown-answer':
+            if (plan.wh === 'price')
+              return '値段は分からないなあ。' +
+                (plan.entity ? plan.entity + 'の値段、' : '') +
+                '教えてくれる？';
+            if (plan.wh === 'time')
+              return '時刻は分からないなあ。決まったら教えてくれる？';
             if (plan.wh === 'exist')
-              return 'ごめん、そこまでは分からないなあ。確認してみてくれる？';
+              return 'ごめん、そこにあるかどうかは分からないなあ。確認してみてくれる？';
             if (plan.wh === 'wh')
-              return 'ごめん、それはまだ分からないなあ。';
+              return /どこ/.test(text)
+                ? '場所は分からないなあ。どこか教えてくれる？'
+                : /誰|だれ/.test(text)
+                  ? '誰かは分からないなあ。教えてくれる？'
+                  : 'ごめん、それはまだ分からないなあ。';
             return 'うーん、はっきりとは分からないなあ。';
           case 'question-fallback':
             return 'うーん、まだ分からないなあ。教えてくれる？';

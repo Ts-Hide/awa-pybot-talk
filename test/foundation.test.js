@@ -661,4 +661,38 @@ r = c40.userTurn('何の話をしてたっけ');
 ok(r.text.indexOf('仕事→') < 0 && r.text.indexOf('→仕事') < 0,
    'summary path no non-subtopic entity: ' + r.text);
 
+/* --- unknown-answer / gratitude / energy invitation / episodic place --- */
+var c41 = F.createController(); c41.greeting();
+c41.userTurn('ソラと申します'); c41.userTurn('星の話をいたしましょうか');
+eq(c41.userTurn('駅はどこですか').plan.kind, 'unknown-answer',
+   'wh place q does not recall topic ground');
+ok(c41.userTurn('いくらですか').text.indexOf('値段') >= 0,
+   'price q named as price');
+ok(c41.userTurn('何時に始まりますか').text.indexOf('時刻') >= 0,
+   'time q named as time');
+ok(c41.userTurn('大丈夫。ありがとう').text.indexOf('無理しないで') >= 0,
+   'wellbeing thanks context');
+ok(c41.userTurn('助かったよ、ありがとう').text.indexOf('役に立てて') >= 0,
+   'helped thanks context');
+eq(c41.userTurn('ありがとう').text, 'どういたしまして。', 'plain thanks');
+c41.userTurn('温かいココアが好きです');
+r = c41.userTurn('私の好きな飲み物は何ですか');
+ok(r.text.indexOf('ココア') >= 0, 'drink category recall: ' + r.text);
+ok(c41.view().likes.filter(function (l) { return /ココア/.test(l); }).length === 1,
+   'modified/bare like dedup: ' + c41.view().likes);
+var c42 = F.createController(); c42.greeting();
+c42.userTurn('アオイだよ'); c42.userTurn('山の話');
+for (var ei = 0; ei < 90; ei++) c42.userTurn('今日は山を歩きました');
+ok(c42.view().stats.energy >= 30,
+   'energy does not drain to decline in long rally: ' + c42.view().stats.energy);
+eq(c42.userTurn('今度の日曜、一緒に海へ行きませんか').plan.kind,
+   'invitation-accept', 'future invitation accepted after long rally');
+var c43 = F.createController(); c43.greeting();
+c43.userTurn('ソラと申します'); c43.userTurn('星の話');
+c43.userTurn('昨日は天文台へ行きました');
+for (var pi = 0; pi < 60; pi++) c43.userTurn('今夜は星がきれいです');
+r = c43.userTurn('昨日どこへ行ったか覚えていますか');
+ok(r.text.indexOf('天文台') >= 0, 'episodic place survives ground cap: ' + r.text);
+
+
 console.log('foundation.test.js: ' + n + ' assertions passed');
