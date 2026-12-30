@@ -1,0 +1,206 @@
+話題が飛ぶ相手（サクラ）×ピコ 会話ラリー（judges＋foundation、Node実行）
+話題が次々に飛び、前に戻ったりする話し方。天気／食べ物／仕事／旅行／健康／趣味／レトロ等25ターン。
+判定機: 規則6種のみ。埋め込み判定機はVMからCDN到達不可のため未使用。
+
+ピコ: はじめまして。ぼくはピコ、言葉の骨格で考える小さなロボットだよ。話しかけたり、教えてくれたり、言葉でほめたり叱ったりしてね。まず、あなたの名前を教えて？
+
+--- ターン 1/25 ---
+サクラ: サクラです。よろしくね
+［投票］RuleActJudge=assert(0.70) / PredicateJudge=copula(0.70) / SlotJudge=filled(0.80) / AnswerJudge=unaddressed(0.60) / RuleTopicJudge=サクラ(0.70) / RepairJudge=ok(0.80)
+［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
+ピコ: こんにちは。今日はどんな話をしようか？
+［plan］greeting ［effects］[{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"obligation-unaddressed","id":30,"streak":1},{"type":"obligation-added","expects":"topic"}]
+［状態］名前=（未） 話題=（未） スタック=[] 義務=[{"expects":"name","question":"あなたの名前は？","attempts":0},{"expects":"topic","question":"今日はどんな話をしようか？","options":null,"attempts":0}] facts={} likes=[] commitments=0 ground=0 stats={"mood":60,"affection":30,"energy":79,"curiosity":61}
+
+--- ターン 2/25 ---
+サクラ: 今日は天気の話をしよう
+［投票］RuleActJudge=fragment(0.92) / PredicateJudge=do(0.70) / SlotJudge=filled(0.80) / AnswerJudge=match(0.92) / RuleTopicJudge=天気の話(0.70) / RepairJudge=ok(0.85)
+［結合］act=fragment margin=null(単独投票) disagree=false ambiguous=false
+ピコ: 「今日は天気」の話だね。その話、聞かせて？
+［plan］topic-accepted ［effects］[{"type":"judge-injected","act":"fragment","repair":false,"ambiguous":false},{"type":"obligation-first-interpretation","expects":"topic","value":"今日は天気","confidence":0.92,"how":"topic-proposal"},{"type":"obligation-discharged","id":31,"expects":"topic","how":"match"},{"type":"topic-push","topic":"今日は天気","parent":null,"stack":["今日は天気"]},{"type":"topic-set","topic":"今日は天気"},{"type":"obligation-added","expects":"free"}]
+［状態］名前=（未） 話題=今日は天気 スタック=[今日は天気] 義務=[{"expects":"name","question":"あなたの名前は？","attempts":0},{"expects":"free","question":"その話、聞かせて？","options":null,"attempts":0}] facts={} likes=[] commitments=0 ground=1 stats={"mood":60,"affection":30,"energy":78,"curiosity":62}
+
+--- ターン 3/25 ---
+サクラ: 朝から雨で、洗濯物が乾かないの
+［投票］RuleActJudge=fragment(0.85) / PredicateJudge=fragment(0.45) / SlotJudge=sparse(0.80) / AnswerJudge=match(0.85) / RuleTopicJudge=unknown(0.30) / RepairJudge=ok(0.85)
+［結合］act=fragment margin=null(単独投票) disagree=false ambiguous=false
+ピコ: 「朝から雨で、洗濯物が乾かないの」なんだね、なるほど。
+［plan］accept-detail ［effects］[{"type":"judge-injected","act":"fragment","repair":false,"ambiguous":false},{"type":"obligation-first-interpretation","expects":"free","value":"朝から雨で、洗濯物が乾かないの","confidence":0.85,"how":"free-keyword"},{"type":"obligation-discharged","id":32,"expects":"free","how":"match"}]
+［状態］名前=（未） 話題=今日は天気 スタック=[今日は天気] 義務=[{"expects":"name","question":"あなたの名前は？","attempts":0}] facts={} likes=[] commitments=0 ground=1 stats={"mood":60,"affection":30,"energy":77,"curiosity":63}
+
+--- ターン 4/25 ---
+サクラ: ところで、昨日のカレー美味しかった
+［投票］RuleActJudge=fragment(0.45) / PredicateJudge=fragment(0.45) / SlotJudge=sparse(0.80) / AnswerJudge=mismatch(0.60) / RuleTopicJudge=unknown(0.30) / RepairJudge=ok(0.80)
+［結合］act=fragment margin=null(単独投票) disagree=false ambiguous=false
+ピコ: ごめん、聞き方が悪かったかな。あなたの名前は？
+［plan］re-ask ［effects］[{"type":"judge-injected","act":"fragment","repair":false,"ambiguous":false},{"type":"obligation-mismatch","id":30,"attempts":1}]
+［状態］名前=（未） 話題=今日は天気 スタック=[今日は天気] 義務=[{"expects":"name","question":"あなたの名前は？","attempts":1}] facts={} likes=[] commitments=0 ground=1 stats={"mood":60,"affection":30,"energy":76,"curiosity":64}
+
+--- ターン 5/25 ---
+サクラ: カレーは辛口が好き
+［投票］RuleActJudge=assert(0.85) / PredicateJudge=like(0.85) / SlotJudge=filled(0.80) / AnswerJudge=mismatch(0.60) / RuleTopicJudge=カレー(food)(0.70) / RepairJudge=ok(0.80)
+［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
+ピコ: 無理に答えなくて大丈夫だよ。また今度聞くね。
+［plan］drop-obligation ［effects］[{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"obligation-mismatch","id":30,"attempts":2},{"type":"topic-shift","entities":["カレー","辛口"]},{"type":"obligation-discharged","id":30,"expects":"name","how":"dropped"}]
+［状態］名前=（未） 話題=今日は天気 スタック=[今日は天気] 義務=[] facts={} likes=["辛口"] commitments=0 ground=1 stats={"mood":60,"affection":30,"energy":75,"curiosity":65}
+
+--- ターン 6/25 ---
+サクラ: あ、仕事の会議、明日だった
+［投票］RuleActJudge=assert(0.70) / PredicateJudge=copula(0.70) / SlotJudge=filled(0.80) / AnswerJudge=no-obligation(0.50) / RuleTopicJudge=あ仕事の会議明日(0.70) / RepairJudge=ok(0.80)
+［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
+ピコ: あ仕事の会議明日だったんだね。もっと聞かせて？
+［plan］echo-assert ［effects］[{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"topic-shift","entities":["あ仕事の会議明日"]},{"type":"obligation-added","expects":"free"}]
+［状態］名前=（未） 話題=今日は天気 スタック=[今日は天気] 義務=[{"expects":"free","question":"もっと聞かせて？","options":null,"attempts":0}] facts={} likes=["辛口"] commitments=0 ground=3 stats={"mood":60,"affection":30,"energy":74,"curiosity":66}
+
+--- ターン 7/25 ---
+サクラ: 資料まだ作ってない
+［投票］RuleActJudge=assert(0.70) / PredicateJudge=make(0.70) / SlotJudge=filled(0.80) / AnswerJudge=match(0.70) / RuleTopicJudge=資料まだ(0.70) / RepairJudge=ok(0.80)
+［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
+ピコ: 資料まだを作っていないんだね。もっと聞かせて？
+［plan］echo-assert ［effects］[{"type":"grounding-expired","text":"サクラです。よろしくね"},{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"obligation-first-interpretation","expects":"free","value":"資料まだ","confidence":0.7,"how":"free-proposition"},{"type":"obligation-discharged","id":33,"expects":"free","how":"match"},{"type":"topic-shift","entities":["資料まだ"]},{"type":"obligation-added","expects":"free"}]
+［状態］名前=（未） 話題=今日は天気 スタック=[今日は天気] 義務=[{"expects":"free","question":"もっと聞かせて？","options":null,"attempts":0}] facts={} likes=["辛口"] commitments=0 ground=4 stats={"mood":60,"affection":30,"energy":73,"curiosity":67}
+
+--- ターン 8/25 ---
+サクラ: そういえば来月、沖縄に行くの
+［投票］RuleActJudge=assert(0.70) / PredicateJudge=go(0.70) / SlotJudge=filled(0.80) / AnswerJudge=match(0.70) / RuleTopicJudge=そういえば来月沖縄(0.70) / RepairJudge=ok(0.80)
+［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
+ピコ: そういえば来月沖縄に行くんだね。もっと聞かせて？
+［plan］echo-assert ［effects］[{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"obligation-first-interpretation","expects":"free","value":"そういえば来月沖縄","confidence":0.7,"how":"free-proposition"},{"type":"obligation-discharged","id":34,"expects":"free","how":"match"},{"type":"topic-shift","entities":["そういえば来月沖縄"]},{"type":"obligation-added","expects":"free"}]
+［状態］名前=（未） 話題=今日は天気 スタック=[今日は天気] 義務=[{"expects":"free","question":"もっと聞かせて？","options":null,"attempts":0}] facts={} likes=["辛口"] commitments=0 ground=5 stats={"mood":60,"affection":30,"energy":72,"curiosity":68}
+
+--- ターン 9/25 ---
+サクラ: 海で泳ぎたいな
+［投票］RuleActJudge=assert(0.70) / PredicateJudge=swim(0.70) / SlotJudge=sparse(0.80) / AnswerJudge=match(0.70) / RuleTopicJudge=unknown(0.30) / RepairJudge=ok(0.80)
+［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
+ピコ: 海で泳ぎたいんだね。もっと聞かせて？
+［plan］echo-assert ［effects］[{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"obligation-first-interpretation","expects":"free","value":"海","confidence":0.7,"how":"free-proposition"},{"type":"obligation-discharged","id":35,"expects":"free","how":"match"},{"type":"topic-shift","entities":["海"]},{"type":"obligation-added","expects":"free"}]
+［状態］名前=（未） 話題=今日は天気 スタック=[今日は天気] 義務=[{"expects":"free","question":"もっと聞かせて？","options":null,"attempts":0}] facts={} likes=["辛口"] commitments=0 ground=6 stats={"mood":60,"affection":30,"energy":71,"curiosity":69}
+
+--- ターン 10/25 ---
+サクラ: でも日焼けが心配
+［投票］RuleActJudge=assert(0.70) / PredicateJudge=unknown(0.20) / SlotJudge=sparse(0.80) / AnswerJudge=match(0.70) / RuleTopicJudge=unknown(0.30) / RepairJudge=repair(0.75)
+［結合］act=assert margin=null(単独投票) disagree=false ambiguous=true
+ピコ: ごめん、今の話はうまく読めなかった。もう少し詳しく教えてくれる？
+［plan］repair-clarify ［effects］[{"type":"judge-injected","act":"assert","repair":true,"ambiguous":false},{"type":"obligation-first-interpretation","expects":"free","value":null,"confidence":0.7,"how":"free-proposition"},{"type":"obligation-suspended-repair","id":36,"expects":"free"},{"type":"obligation-added","expects":"free"}]
+［状態］名前=（未） 話題=今日は天気 スタック=[今日は天気] 義務=[{"expects":"free","question":"もっと聞かせて？","options":null,"attempts":0},{"expects":"free","question":"もう少し詳しく教えてくれる？","options":null,"attempts":0}] facts={} likes=["辛口"] commitments=0 ground=6 stats={"mood":60,"affection":30,"energy":70,"curiosity":70}
+
+--- ターン 11/25 ---
+サクラ: 健康診断の結果、まだ見てない
+［投票］RuleActJudge=assert(0.70) / PredicateJudge=see(0.70) / SlotJudge=filled(0.80) / AnswerJudge=match(0.70) / RuleTopicJudge=健康診断の結果まだ(0.70) / RepairJudge=ok(0.80)
+［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
+ピコ: 健康診断の結果まだを見ていないんだね。もっと聞かせて？
+［plan］echo-assert ［effects］[{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"obligation-first-interpretation","expects":"free","value":"健康診断の結果まだ","confidence":0.7,"how":"free-proposition"},{"type":"obligation-discharged","id":37,"expects":"free","how":"match"},{"type":"topic-shift","entities":["健康診断の結果まだ"]}]
+［状態］名前=（未） 話題=今日は天気 スタック=[今日は天気] 義務=[{"expects":"free","question":"もっと聞かせて？","options":null,"attempts":0}] facts={} likes=["辛口"] commitments=0 ground=8 stats={"mood":60,"affection":30,"energy":69,"curiosity":71}
+
+--- ターン 12/25 ---
+サクラ: 話は変わるけど、猫を飼い始めた
+［投票］RuleActJudge=assert(0.70) / PredicateJudge=copula(0.75) / SlotJudge=filled(0.80) / AnswerJudge=match(0.70) / RuleTopicJudge=話(0.70) / RepairJudge=ok(0.80)
+［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
+ピコ: 話は変わるけどだんだね。もっと聞かせて？
+［plan］echo-assert ［effects］[{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"obligation-first-interpretation","expects":"free","value":"話","confidence":0.7,"how":"free-proposition"},{"type":"obligation-discharged","id":36,"expects":"free","how":"match"},{"type":"topic-shift","entities":["話","変わるけど","飼い","猫"]},{"type":"obligation-added","expects":"free"}]
+［状態］名前=（未） 話題=今日は天気 スタック=[今日は天気] 義務=[{"expects":"free","question":"もっと聞かせて？","options":null,"attempts":0}] facts={} likes=["辛口"] commitments=0 ground=8 stats={"mood":60,"affection":30,"energy":68,"curiosity":72}
+
+--- ターン 13/25 ---
+サクラ: 名前はモチ
+［投票］RuleActJudge=assert(0.70) / PredicateJudge=copula(0.75) / SlotJudge=filled(0.80) / AnswerJudge=match(0.70) / RuleTopicJudge=名前(thing)(0.70) / RepairJudge=ok(0.80)
+［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
+ピコ: モチさんだね。よろしく！覚えたよ。今日はどんな話をしようか？
+［plan］name-learned ［effects］[{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"obligation-first-interpretation","expects":"free","value":"名前","confidence":0.7,"how":"free-proposition"},{"type":"obligation-discharged","id":38,"expects":"free","how":"match"},{"type":"topic-shift","entities":["名前","モチ"]},{"type":"obligation-added","expects":"topic"}]
+［状態］名前=モチ 話題=今日は天気 スタック=[今日は天気] 義務=[{"expects":"topic","question":"今日はどんな話をしようか？","options":null,"attempts":0}] facts={} likes=["辛口"] commitments=0 ground=8 stats={"mood":60,"affection":30,"energy":67,"curiosity":73}
+
+--- ターン 14/25 ---
+サクラ: モチとは、うちの白い猫のことだよ
+［投票］RuleActJudge=teach(0.70) / PredicateJudge=copula(0.85) / SlotJudge=filled(0.80) / AnswerJudge=match(0.70) / RuleTopicJudge=モチ(0.70) / RepairJudge=ok(0.80)
+［結合］act=teach margin=null(単独投票) disagree=false ambiguous=false
+ピコ: 「モチ」は「うちの白い猫のこと」だね。覚えたよ、ありがとう。
+［plan］learned ［effects］[{"type":"judge-injected","act":"teach","repair":false,"ambiguous":false},{"type":"obligation-first-interpretation","expects":"topic","value":"モチ","confidence":0.7,"how":"topic-proposition"},{"type":"obligation-discharged","id":39,"expects":"topic","how":"match"},{"type":"learned","word":"モチ"}]
+［状態］名前=モチ 話題=今日は天気 スタック=[今日は天気] 義務=[] facts={"モチ":"うちの白い猫のこと"} likes=["辛口"] commitments=0 ground=8 stats={"mood":63,"affection":30,"energy":66,"curiosity":76}
+
+--- ターン 15/25 ---
+サクラ: 覚えてる？ モチって何
+［投票］RuleActJudge=question(0.65) / PredicateJudge=remember(0.65) / SlotJudge=ambiguous(0.45) / AnswerJudge=no-obligation(0.50) / RuleTopicJudge=unknown(0.30) / RepairJudge=ok(0.80)
+［結合］act=question margin=null(単独投票) disagree=false ambiguous=false
+ピコ: 「覚えてる？ モチ」は知らないなあ。教えてくれる？
+［plan］learn-ask ［effects］[{"type":"judge-injected","act":"question","repair":false,"ambiguous":false},{"type":"learned","word":"モチ"},{"type":"obligation-added","expects":"definition"}]
+［状態］名前=モチ 話題=今日は天気 スタック=[今日は天気] 義務=[{"expects":"definition","question":"覚えてる？ モチって何？","options":null,"attempts":0}] facts={"モチ":"何"} likes=["辛口"] commitments=0 ground=8 stats={"mood":63,"affection":30,"energy":65,"curiosity":77}
+
+--- ターン 16/25 ---
+サクラ: 私の好きな食べ物は何だっけ
+［投票］RuleActJudge=assert(0.75) / PredicateJudge=copula(0.75) / SlotJudge=filled(0.80) / AnswerJudge=partial(0.60) / RuleTopicJudge=私の好きな食べ物(0.70) / RepairJudge=ok(0.80)
+［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
+ピコ: モチさんの好きな食べ物は何だっけだんだね。もっと聞かせて？
+［lint］echo-first-person: 「私の好きな食べ物は何だっけだんだね。もっと聞かせて？」→「モチさんの好きな食べ物は何だっけだんだね。もっと聞かせて？」
+［plan］echo-assert ［effects］[{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"obligation-discharged","id":40,"expects":"definition","how":"partial"},{"type":"topic-shift","entities":["私の好きな食べ物","何だっけ"]},{"type":"lint","fixes":["echo-first-person"]},{"type":"obligation-added","expects":"free"}]
+［状態］名前=モチ 話題=今日は天気 スタック=[今日は天気] 義務=[{"expects":"free","question":"もっと聞かせて？","options":null,"attempts":0}] facts={"モチ":"何"} likes=["辛口"] commitments=0 ground=8 stats={"mood":63,"affection":30,"energy":64,"curiosity":78}
+
+--- ターン 17/25 ---
+サクラ: あ、天気の話に戻ろう
+［投票］RuleActJudge=assert(0.70) / PredicateJudge=return(0.70) / SlotJudge=filled(0.80) / AnswerJudge=match(0.70) / RuleTopicJudge=あ天気の話(0.70) / RepairJudge=ok(0.80)
+［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
+ピコ: 戻る前の話はまだないよ。今は「今日は天気」の話だね。
+［plan］topic-return-none ［effects］[{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"obligation-first-interpretation","expects":"free","value":"あ天気の話","confidence":0.7,"how":"free-proposition"},{"type":"obligation-discharged","id":41,"expects":"free","how":"match"},{"type":"topic-shift","entities":["あ天気の話"]}]
+［状態］名前=モチ 話題=今日は天気 スタック=[今日は天気] 義務=[] facts={"モチ":"何"} likes=["辛口"] commitments=0 ground=8 stats={"mood":63,"affection":30,"energy":63,"curiosity":79}
+
+--- ターン 18/25 ---
+サクラ: 明日は晴れるかな
+［投票］RuleActJudge=question(0.75) / PredicateJudge=copula(0.75) / SlotJudge=filled(0.80) / AnswerJudge=no-obligation(0.50) / RuleTopicJudge=明日(time)(0.70) / RepairJudge=ok(0.80)
+［結合］act=question margin=null(単独投票) disagree=false ambiguous=false
+ピコ: 前に「「今日は天気」の話」って話してたね。
+［plan］recall-answer ［effects］[{"type":"judge-injected","act":"question","repair":false,"ambiguous":false}]
+［状態］名前=モチ 話題=今日は天気 スタック=[今日は天気] 義務=[] facts={"モチ":"何"} likes=["辛口"] commitments=0 ground=8 stats={"mood":63,"affection":30,"energy":62,"curiosity":80}
+
+--- ターン 19/25 ---
+サクラ: 晴れたら洗濯物を外に干したい
+［投票］RuleActJudge=assert(0.70) / PredicateJudge=dry(0.70) / SlotJudge=filled(0.80) / AnswerJudge=no-obligation(0.50) / RuleTopicJudge=晴れたら洗濯物(0.70) / RepairJudge=ok(0.80)
+［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
+ピコ: 外に晴れたら洗濯物を干したいんだね。もっと聞かせて？
+［plan］echo-assert ［effects］[{"type":"grounding-expired","text":"名前はモチ"},{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"topic-shift","entities":["晴れたら洗濯物","外"]},{"type":"obligation-added","expects":"free"}]
+［状態］名前=モチ 話題=今日は天気 スタック=[今日は天気] 義務=[{"expects":"free","question":"もっと聞かせて？","options":null,"attempts":0}] facts={"モチ":"何"} likes=["辛口"] commitments=0 ground=8 stats={"mood":63,"affection":30,"energy":61,"curiosity":81}
+
+--- ターン 20/25 ---
+サクラ: ところでレトロゲームにハマってる
+［投票］RuleActJudge=assert(0.70) / PredicateJudge=copula(0.85) / SlotJudge=filled(0.80) / AnswerJudge=match(0.70) / RuleTopicJudge=ところでレトロゲームにハマ(0.70) / RepairJudge=ok(0.80)
+［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
+ピコ: ところでレトロゲームにハマはるだんだね。もっと聞かせて？
+［plan］echo-assert ［effects］[{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"obligation-first-interpretation","expects":"free","value":"ところでレトロゲームにハマ","confidence":0.7,"how":"free-proposition"},{"type":"obligation-discharged","id":42,"expects":"free","how":"match"},{"type":"topic-shift","entities":["ところでレトロゲームにハマ","る"]},{"type":"obligation-added","expects":"free"}]
+［状態］名前=モチ 話題=今日は天気 スタック=[今日は天気] 義務=[{"expects":"free","question":"もっと聞かせて？","options":null,"attempts":0}] facts={"モチ":"何"} likes=["辛口"] commitments=0 ground=8 stats={"mood":63,"affection":30,"energy":60,"curiosity":82}
+
+--- ターン 21/25 ---
+サクラ: ゲームボーイとは、任天堂の携帯ゲーム機だよ
+［投票］RuleActJudge=teach(0.70) / PredicateJudge=copula(0.85) / SlotJudge=filled(0.80) / AnswerJudge=match(0.70) / RuleTopicJudge=ゲームボーイ(0.70) / RepairJudge=ok(0.80)
+［結合］act=teach margin=null(単独投票) disagree=false ambiguous=false
+ピコ: 「ゲームボーイ」は「任天堂の携帯ゲーム機」だね。覚えたよ、ありがとう。
+［plan］learned ［effects］[{"type":"judge-injected","act":"teach","repair":false,"ambiguous":false},{"type":"obligation-first-interpretation","expects":"free","value":"ゲームボーイ","confidence":0.7,"how":"free-proposition"},{"type":"obligation-discharged","id":43,"expects":"free","how":"match"},{"type":"learned","word":"ゲームボーイ"},{"type":"topic-shift","entities":["ゲームボーイ","任天堂の携帯ゲーム機"]}]
+［状態］名前=モチ 話題=今日は天気 スタック=[今日は天気] 義務=[] facts={"モチ":"何","ゲームボーイ":"任天堂の携帯ゲーム機"} likes=["辛口"] commitments=0 ground=8 stats={"mood":66,"affection":30,"energy":59,"curiosity":85}
+
+--- ターン 22/25 ---
+サクラ: 休みの日はゲームばかり
+［投票］RuleActJudge=assert(0.75) / PredicateJudge=copula(0.75) / SlotJudge=filled(0.80) / AnswerJudge=no-obligation(0.50) / RuleTopicJudge=休みの日(0.70) / RepairJudge=ok(0.80)
+［結合］act=assert margin=null(単独投票) disagree=false ambiguous=false
+ピコ: 休みの日はゲームばかりだんだね。もっと聞かせて？
+［plan］echo-assert ［effects］[{"type":"judge-injected","act":"assert","repair":false,"ambiguous":false},{"type":"topic-shift","entities":["休みの日","ゲームばかり"]},{"type":"obligation-added","expects":"free"}]
+［状態］名前=モチ 話題=今日は天気 スタック=[今日は天気] 義務=[{"expects":"free","question":"もっと聞かせて？","options":null,"attempts":0}] facts={"モチ":"何","ゲームボーイ":"任天堂の携帯ゲーム機"} likes=["辛口"] commitments=0 ground=8 stats={"mood":66,"affection":30,"energy":58,"curiosity":86}
+
+--- ターン 23/25 ---
+サクラ: 沖縄の話に戻るけど、飛行機予約した
+［投票］RuleActJudge=fragment(0.85) / PredicateJudge=fragment(0.45) / SlotJudge=sparse(0.80) / AnswerJudge=match(0.85) / RuleTopicJudge=unknown(0.30) / RepairJudge=ok(0.85)
+［結合］act=fragment margin=null(単独投票) disagree=false ambiguous=false
+ピコ: 戻る前の話はまだないよ。今は「今日は天気」の話だね。
+［plan］topic-return-none ［effects］[{"type":"judge-injected","act":"fragment","repair":false,"ambiguous":false},{"type":"obligation-first-interpretation","expects":"free","value":"沖縄の話に戻るけど、飛行機予約した","confidence":0.85,"how":"free-keyword"},{"type":"obligation-discharged","id":44,"expects":"free","how":"match"}]
+［状態］名前=モチ 話題=今日は天気 スタック=[今日は天気] 義務=[] facts={"モチ":"何","ゲームボーイ":"任天堂の携帯ゲーム機"} likes=["辛口"] commitments=0 ground=8 stats={"mood":66,"affection":30,"energy":57,"curiosity":87}
+
+--- ターン 24/25 ---
+サクラ: 何の話をしてたっけ
+［投票］RuleActJudge=fragment(0.60) / PredicateJudge=do(0.60) / SlotJudge=filled(0.80) / AnswerJudge=no-obligation(0.50) / RuleTopicJudge=何の話(0.70) / RepairJudge=ok(0.80)
+［結合］act=fragment margin=null(単独投票) disagree=false ambiguous=false
+ピコ: うん、話題は今日は天気と移ってきて、今は「今日は天気」の話だね。ところでレトロゲームにハマはるだ。それから、ゲームボーイは任天堂の携帯ゲーム機だ。それから、休みの日はゲームばかりだ。そんな話をしてたよ。
+［plan］summary ［effects］[{"type":"judge-injected","act":"fragment","repair":false,"ambiguous":false}]
+［状態］名前=モチ 話題=今日は天気 スタック=[今日は天気] 義務=[] facts={"モチ":"何","ゲームボーイ":"任天堂の携帯ゲーム機"} likes=["辛口"] commitments=0 ground=8 stats={"mood":66,"affection":30,"energy":56,"curiosity":88}
+
+--- ターン 25/25 ---
+サクラ: また明日ね、続き話そう
+［投票］RuleActJudge=fragment(0.60) / PredicateJudge=exist(0.60) / SlotJudge=filled(0.80) / AnswerJudge=no-obligation(0.50) / RuleTopicJudge=また明日ね続き話(0.70) / RepairJudge=ok(0.80)
+［結合］act=fragment margin=null(単独投票) disagree=false ambiguous=false
+ピコ: うん、聞いてるよ。
+［plan］ack ［effects］[{"type":"judge-injected","act":"fragment","repair":false,"ambiguous":false}]
+［状態］名前=モチ 話題=今日は天気 スタック=[今日は天気] 義務=[] facts={"モチ":"何","ゲームボーイ":"任天堂の携帯ゲーム機"} likes=["辛口"] commitments=0 ground=8 stats={"mood":66,"affection":30,"energy":55,"curiosity":89}
