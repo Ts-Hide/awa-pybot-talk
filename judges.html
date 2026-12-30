@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ピコ判定機アンサンブル</title>
+<style>
+  :root{--bg:#0b1026;--panel:#141b3d;--ink:#e8ecff;--mut:#9aa6d8;--acc:#37e0c8;--warn:#ffd23f;--bad:#ff6b9d}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif}
+  header{padding:14px 16px;border-bottom:2px solid #26306b}
+  h1{font-size:18px;margin:0 0 4px} .sub{color:var(--mut);font-size:13px}
+  main{display:grid;grid-template-columns:1fr 340px;gap:12px;padding:12px;max-width:1100px;margin:auto}
+  @media(max-width:760px){main{grid-template-columns:1fr}}
+  .panel{background:var(--panel);border:1px solid #26306b;border-radius:10px;padding:12px}
+  #log{display:flex;flex-direction:column;gap:10px;min-height:300px}
+  .msg{max-width:88%;padding:9px 12px;border-radius:12px;line-height:1.55;white-space:pre-wrap}
+  .you{align-self:flex-end;background:#1d2a6b}.pico{align-self:flex-start;background:#123528}
+  .who{font-size:11px;color:var(--mut);margin-bottom:2px}
+  .votes{font-size:12px;margin-top:6px}
+  .vote{display:grid;grid-template-columns:150px 110px 1fr;gap:6px;align-items:center;margin:3px 0}
+  .bar{height:8px;background:#26306b;border-radius:4px;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--acc)}
+  .card{border:2px solid var(--acc);border-radius:10px;padding:8px 10px;margin-top:6px;font-size:13px}
+  .card.amb{border-color:var(--warn)} .badge{display:inline-block;padding:1px 8px;border-radius:9px;
+    background:#26306b;font-size:11px;margin-right:4px}
+  .badge.warn{background:#6b5510;color:var(--warn)}
+  form{display:flex;gap:8px;margin-top:12px}
+  input{flex:1;padding:11px;border-radius:9px;border:1px solid #26306b;background:#0e1430;color:var(--ink);font-size:16px}
+  button{padding:11px 14px;border-radius:9px;border:0;background:var(--acc);color:#04231d;font-weight:700;cursor:pointer}
+  button.ghost{background:#26306b;color:var(--ink)}
+  button:disabled{opacity:.5}
+  #status{font-size:13px;color:var(--mut);line-height:1.7}
+  .kv{font-size:13px;line-height:1.8} .kv b{color:var(--acc)}
+  a{color:var(--acc)}
+</style>
+</head>
+<body>
+<header>
+  <h1>ピコ判定機アンサンブル</h1>
+  <div class="sub">自然言語→カードを、小さな判定機の投票で決めるプロトタイプ。
+  規則判定機＋（任意）ブラウザ内小モデル埋め込み判定機。入力文は外部送信されません。</div>
+</header>
+<main>
+  <section class="panel">
+    <div id="log"></div>
+    <form id="f"><input id="in" placeholder="話しかけてみて（例：咲琴と申します）" autocomplete="off">
+      <button>送る</button></form>
+  </section>
+  <aside class="panel">
+    <div class="kv" id="state"></div>
+    <hr style="border-color:#26306b">
+    <div id="status">判定機：規則のみ（埋め込みモデル未読込）</div>
+    <p><button class="ghost" id="load">小モデルを読み込む（約120MB・初回のみ）</button></p>
+    <p><button class="ghost" id="eval">act判定を評価（26文）</button></p>
+    <div id="evalout" class="kv"></div>
+    <p class="sub">設計は <a href="JUDGES.md">JUDGES.md</a> ／ 基盤ページは
+      <a href="foundation.html">foundation.html</a></p>
+  </aside>
+</main>
+<script src="parser.js"></script>
+<script src="lexicon.js"></script>
+<script src="skeleton.js"></script>
+<script src="foundation.js"></script>
+<script src="judges.js"></script>
+<script>
+(function(){
+  'use strict';
+  var log=document.getElementById('log'), input=document.getElementById('in');
+  var statusEl=document.getElementById('status'), stateEl=document.getElementById('state');
+  var controller=PicoFoundation.createController();
+  var ensemble=PicoJudges.createEnsemble(); /* 規則のみで開始 */
+  var modelReady=false;
+
+  function esc(s){return String(s).replace(/[&<>"]/g,function(c){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+  function addMsg(who,text,cls,extra){
+    var d=document.createElement('div'); d.className='msg '+cls;
+    d.innerHTML='<div class="who">'+esc(who)+'</div>'+esc(text)+(extra||'');
+    log.appendChild(d); d.scrollIntoView({behavior:'smooth',block:'end'});
+    return d;
+  }
+  function votesHtml(r){
+    var h='<div class="votes">';
+    r.votes.forEach(function(v){
+      h+='<div class="vote"><span>'+esc(v.judge)+'</span><span><b>'+esc(v.label)+
+        '</b></span><span class="bar"><i style="width:'+Math.round(v.confidence*100)+
+        '%"></i></span></div>';
+    });
+    h+='</div>';
+    var c=r.card||{};
+    h+='<div class="card'+(r.ambiguous?' amb':'')+'">カード act=<b>'+esc(r.combined.act)+'</b>'+
+      (c.actCorrectedBy?' <span class="badge">規則:'+esc(c.actRule)+'→投票で修正</span>':'')+
+      (r.combined.disagree?' <span class="badge warn">判定機が不一致</span>':'')+
+      (r.ambiguous?' <span class="badge warn">曖昧→修復候補</span>':'')+
+      '<br>述語 '+(c.predicate?esc(c.predicate.lemma):'?')+
+      ' ／ margin '+r.combined.margin.toFixed(2)+'</div>';
+    return h;
+  }
+  function renderState(){
+    var v=controller.view();
+    stateEl.innerHTML='きげん <b>'+v.stats.mood+'</b> なつき <b>'+v.stats.affection+
+      '</b><br>名前 <b>'+esc(v.userName||'（未）')+'</b> 話題 <b>'+esc(v.lastTopic||'（未）')+
+      '</b><br>義務 '+v.obligations.length+'件 ／ 共通基盤 '+v.commonGround.length+'件';
+  }
+  function pending(){
+    var v=controller.view();
+    return v.obligations.length?{expects:v.obligations[0].expects,
+      options:v.obligations[0].options,question:v.obligations[0].question}:null;
+  }
+  addMsg('ピコ',controller.greeting(),'pico'); renderState();
+
+  document.getElementById('f').addEventListener('submit',function(ev){
+    ev.preventDefault();
+    var text=input.value.trim(); if(!text)return; input.value='';
+    ensemble.judge(text,{pending:pending()}).then(function(r){
+      addMsg('あなた',text,'you',votesHtml(r));
+      var reply=controller.userTurn(text);
+      addMsg('ピコ',reply.text,'pico');
+      renderState();
+    });
+  });
+
+  document.getElementById('load').addEventListener('click',function(){
+    var btn=this; btn.disabled=true;
+    statusEl.textContent='小モデル読込中…（Transformers.js / paraphrase-multilingual-MiniLM-L12-v2 量子化）';
+    import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.2/dist/transformers.min.js')
+    .then(function(T){
+      T.env.allowLocalModels=false;
+      return T.pipeline('feature-extraction',
+        'Xenova/paraphrase-multilingual-MiniLM-L12-v2',{dtype:'q8'});
+    }).then(function(extractor){
+      var embedFn=function(texts){
+        return extractor(texts,{pooling:'mean',normalize:true}).then(function(out){
+          var dim=out.dims[1], vecs=[];
+          for(var i=0;i<texts.length;i++)
+            vecs.push(Array.prototype.slice.call(out.data,i*dim,(i+1)*dim));
+          return vecs;
+        });
+      };
+      ensemble=PicoJudges.createEnsemble({embedFn:embedFn});
+      modelReady=true;
+      statusEl.textContent='判定機：規則＋埋め込み（ブラウザ内推論・入力は外部送信なし）';
+      btn.textContent='小モデル読込済み';
+    }).catch(function(e){
+      statusEl.textContent='小モデル読込失敗（規則のみで継続）: '+e.message;
+      btn.disabled=false;
+    });
+  });
+
+  document.getElementById('eval').addEventListener('click',function(){
+    var out=document.getElementById('evalout');
+    out.textContent='評価中…';
+    PicoJudges.evaluateAct(PicoJudges.createEnsemble()).then(function(rule){
+      var h='規則のみ: '+rule.correct+'/'+rule.n+' ('+Math.round(rule.accuracy*100)+'%)';
+      if(!modelReady){ out.innerHTML=h+'<br>埋め込み併用はモデル読込後に再評価'; return; }
+      return PicoJudges.evaluateAct(ensemble).then(function(both){
+        out.innerHTML=h+'<br>規則＋埋め込み: '+both.correct+'/'+both.n+
+          ' ('+Math.round(both.accuracy*100)+'%)';
+      });
+    }).catch(function(e){ out.textContent='評価失敗: '+e.message; });
+  });
+})();
+</script>
+</body>
+</html>
